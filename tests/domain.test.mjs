@@ -1,0 +1,11 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {apply,stocks,productInput,movementInput,demoData} from '../public/domain.js';
+const empty={products:[],movements:[]},id='test-product-0001',p={sku:'abc',name:'Box',unit:'Cái',category:'',min:3};const created=()=>apply(empty,'createProduct',p,id);const inId='test-movement-001',outId='test-movement-002';const input={productId:id,type:'IN',qty:10};
+test('create, normalize SKU and preserve original',()=>{const d=created();assert.equal(d.products[0].sku,'ABC');assert.equal(empty.products.length,0);});
+test('duplicate SKU rejected',()=>assert.throws(()=>apply(created(),'createProduct',p,'test-product-0002'),/SKU/));
+test('product retry is idempotent; changed request rejected',()=>{assert.equal(apply(created(),'createProduct',p,id).products.length,1);assert.throws(()=>apply(created(),'createProduct',{...p,name:'Other'},id),/Mã yêu cầu/);});
+test('movement in/out derives stock',()=>{const d=apply(apply(created(),'movement',input,inId),'movement',{productId:id,type:'OUT',qty:4},outId);assert.equal(stocks(d)[0].stock,6);});
+test('out beyond stock rejected',()=>assert.throws(()=>apply(created(),'movement',{...input,type:'OUT'},outId),/Không đủ/));
+test('movement retry is idempotent',()=>{const d=apply(created(),'movement',input,inId);assert.equal(apply(d,'movement',input,inId).movements.length,1);assert.throws(()=>apply(d,'movement',{...input,qty:11},inId),/Mã yêu cầu/);});
+test('validation rejects invalid integers and fields',()=>{for(const qty of [0,-1,1.5,Infinity,NaN])assert.throws(()=>movementInput({...input,qty}));assert.throws(()=>productInput({...p,min:-1}));assert.throws(()=>productInput({...p,name:''}));});
+test('unknown product and invalid request rejected',()=>{assert.throws(()=>apply(empty,'movement',input,inId),/Không tìm thấy/);assert.throws(()=>apply(empty,'createProduct',p,'x'));});
+test('demo data consistent',()=>{assert.deepEqual(stocks(demoData()).map(p=>p.stock),[120,42,35,0,18]);});
