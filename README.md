@@ -72,3 +72,6 @@ Lệnh tạo mỗi secret (chạy riêng 2 lần): `node -e "console.log(require
 Google Script Web App: Execute as Me, access Anyone; spreadsheet và folder Drive luôn private. Không cung cấp link Script cho bên ngoài. Cần chính sách Workspace cho phép triển khai này. Có thể dùng demo độc lập bằng `STORVEX_MODE=demo`, không kết nối Sheet.
 
 **Trạng thái bàn giao:** Source được build/test; chưa push GitHub, chưa deploy Vercel hay chạy migration trên Sheet thật vì chưa có repo/Sheet và quyền truy cập. Test thực tế trên trình duyệt và tải lớn cần Boss UAT. Gửi ZIP phiên bản này khi muốn phát triển bản tiếp theo.
+
+## V1.1.0 upgrade (partial / staging)
+Read [UPGRADE-V1.1.0.md](UPGRADE-V1.1.0.md) before deploying. The original V1.0 instructions above remain baseline reference.
