@@ -1,70 +1,74 @@
-# Storvex V0.1.0 — Application Foundation
+# Storvex V1.0.0 — Core Inventory Management
 
-Smart Inventory Management · Control stock. Simplify operations.
+Source nâng cấp từ chính ZIP V0.1.0. Web app một kho / một quản trị, Vercel Node.js Functions + Google Apps Script + Sheets + Drive; demo localStorage không thay thế live. Giao diện PC/mobile, dark/light, danh mục, phiếu nhiều dòng, nháp/xác nhận/hủy có phiếu đảo, tồn và giá trị bình quân, thẻ kho, báo cáo XLSX, import danh mục XLSX, cảnh báo, audit, PWA.
 
-## 1. Phạm vi
-- Dashboard, danh mục sản phẩm (thêm, tìm SKU/tên), nhập/xuất từng sản phẩm, tồn kho tính từ thẻ kho, cảnh báo tồn tối thiểu, lọc lịch sử, tải bản sao JSON và sao lưu Google Drive thủ công.
-- Responsive, dark/light, PWA manifest và cache vỏ ứng dụng. Không hỗ trợ ghi giao dịch live khi offline.
-- Một kho mặc định, một mật khẩu quản trị, số lượng nguyên. Phiếu là một dòng sản phẩm, không sửa/xóa phiếu. Chưa có đa kho, tài khoản riêng, phân quyền, chỉnh sửa sản phẩm, ảnh/chứng từ, đơn hàng, kiểm kê, Excel/PDF hoặc khôi phục tự động.
+## Phạm vi 20 hạng mục và ranh giới
 
-## 2. Chạy thử (không cần Google)
-Yêu cầu Node.js 22. Không có npm dependencies. Từ thư mục gốc (có package.json):
+| Hạng mục | Cung cấp trong bản này |
+| --- | --- |
+| Dashboard | KPI kho, cảnh báo, hoạt động gần đây; giá trị kho báo chưa rõ với legacy |
+| Sản phẩm | Thêm/sửa/ẩn, SKU, giá tham khảo, barcode dạng text, ngưỡng tồn |
+| Danh mục | Thêm/sửa/ẩn, cha con không tạo vòng |
+| Đơn vị | Tỷ lệ quy đổi cố định, lưu tỷ lệ từng dòng phiếu; đơn vị cơ sở là `Cái` với demo, không hỗ trợ đơn vị cơ sở riêng từng SKU |
+| Nhà cung cấp / khách hàng | Mã, tên, liên lạc; gắn với phiếu |
+| Phiếu nhập / xuất | Nhiều dòng, nháp, xác nhận, khóa tồn khi backend xử lý |
+| Vòng đời | Nháp có thể sửa/xóa; xác nhận không sửa; hủy sinh phiếu đảo và ghi lý do |
+| Tồn / thẻ kho / giá trị | Tính theo ledger; bình quân liên hoàn với phiếu có giá; V0 legacy chưa rõ giá |
+| Cảnh báo | Hết/sắp hết/vượt ngưỡng/chậm xuất, hiển thị trong app |
+| Báo cáo | Lọc ngày theo giờ Việt Nam, nhập-xuất-tồn theo kỳ, xuất XLSX; chưa phân trang server |
+| Import / export Excel | XLSX mẫu và xuất; import tối đa 200 dòng danh mục sản phẩm, nhóm, đơn vị, nhà cung cấp, khách hàng; chưa import phiếu / tồn đầu kỳ qua Excel |
+| Tìm kiếm / thao tác nhanh | Tìm ở trang, Ctrl+K, lọc thẻ kho theo SKU/ngày, tạo phiếu từ dashboard |
+| Audit / toàn vẹn | Audit cùng bản chụp, HMAC, lock, request ID, snapshot một hàng; audit đăng nhập chưa được ghi vào Sheet |
+| Giao diện / hiệu năng | Responsive, trạng thái lỗi/rỗng, bundle nhỏ, demo; tải toàn bộ dữ liệu mỗi lần list |
+| Migration | Tự sao lưu V0, preview, chuyển products/movements, đối chiếu tồn; không ghi đè tab cũ |
+| Security / deployment | Xác thực cookie HttpOnly, secret backend, rate limit tại một instance; chưa có rate limit phân tán, MFA, phân quyền nhiều người |
+
+**Giới hạn quan trọng:** Google Sheets giới hạn một ô tối đa khoảng 50.000 ký tự; bản này chặn snapshot trên 35.000 ký tự JSON. Kho có nhiều giao dịch có thể chạm ngưỡng nhanh; không cam kết phù hợp vận hành kho lớn hoặc nhiều người ghi đồng thời. Migration dữ liệu V0 nhiều dòng cũng có thể không vừa snapshot. Cần chuyển sang PostgreSQL trước khi vượt ngưỡng. Giá trị kho legacy V0 luôn “Chưa rõ” cho tới khi chuyển dữ liệu sang hệ thống định giá mới; bản này **chưa có quy trình gán lại giá vốn cho legacy**, không dùng báo cáo giá trị để quyết toán kế toán. Hủy phiếu sau nhiều nghiệp vụ cần đối chiếu giá vốn thực tế. Tính năng nghiệp vụ quản trị nội bộ, không thay thế phần mềm kế toán.
+
+## Chạy local
+
+Yêu cầu Node.js 22.x, npm. Giải nén ZIP, mở terminal ngay thư mục có `package.json`:
+
 ```bash
-npm run check
+npm ci
+npm run build
 npm test
 npm run dev
 ```
-Mở http://localhost:3000. Demo tự khởi tạo 5 SKU; lưu riêng trong localStorage của từng trình duyệt. Không sử dụng cho dữ liệu thật; không tự chuyển demo sang live. Nếu bất kỳ biến live nào đã được đặt, app không tự rơi về demo. Để chạy demo rõ ràng, đặt `STORVEX_MODE=demo`.
 
-## 3. Triển khai Google Sheets + Drive
-1. Tạo **Google Sheets mới, trống** tại https://sheets.google.com. Đặt tên `Storvex Database`. Không chia sẻ công khai spreadsheet.
-2. Tạo thư mục `Storvex Backups` trên Google Drive (tùy chọn). Lấy ID sau `/folders/` từ URL. Giữ thư mục riêng tư.
-3. Trong Sheet, chọn Extensions → Apps Script. Thay nội dung `Code.gs` bằng file `google-apps-script/Code.gs` trong source. Lưu. Chạy `setupStorvex` một lần, cấp quyền Google. Script sẽ tạo hai tab `Products`, `Movements` và đặt `SPREADSHEET_ID`. Nếu dùng tài khoản Workspace, cần quản trị viên cho phép quyền và triển khai Web App.
-4. Project Settings → Script Properties → thêm `GAS_SECRET` (chuỗi ngẫu nhiên 64 ký tự hex, xem lệnh bên dưới) và `DRIVE_FOLDER_ID` nếu dùng backup. Không đưa secret vào code, sheet hoặc git. Không thay đổi các cột/tab do script tạo. Cột JSON là nguồn dữ liệu chuẩn, các cột khác để xem. Không chỉnh thủ công sheet vì sẽ bỏ qua xác thực/lock và sai lệch dữ liệu.
-5. Deploy → New deployment → Web app. Execute as: Me; Who has access: Anyone (không yêu cầu đăng nhập Google). API chỉ chấp nhận POST có chữ ký HMAC; quyền của Sheet/Drive vẫn giữ private. Copy URL `https://script.google.com/macros/s/.../exec` (không dùng `/dev`). Nếu tài khoản không cho chọn Anyone, kiến trúc proxy này không hoạt động cho tới khi chính sách được giải quyết. Mỗi lần cập nhật Code.gs, Deploy → Manage deployments → Edit → New version → Deploy.
+Truy cập http://localhost:3000. Không có biến môi trường, app chạy demo; dữ liệu demo lưu tại từng trình duyệt. Nếu đã có demo V0.1.0 trên cùng origin, lần đầu mở V1 sẽ tự chuyển dữ liệu localStorage sang demo V1, không xóa demo V0. Trình duyệt không chia sẻ demo.
 
-Tạo hai secret khác nhau và mật khẩu ngẫu nhiên riêng (chạy 3 lần; không tái sử dụng):
-```bash
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-```
+`npm run build` tạo `public/bundle.js` và `google-apps-script/Code.gs` từ `public/core.js` và `google-apps-script/Server.gs`. ZIP có sẵn hai file tạo bởi build; luôn build lại sau sửa source. `npm test` kiểm tra quy tắc nghiệp vụ, Apps Script giả lập, auth API, migration và DOM smoke bằng jsdom. Nếu npm báo Node engine, chuyển sang Node 22 và chạy lại `npm ci`. Nếu lỗi module, xóa node_modules rồi `npm ci` (không sửa package-lock). Nếu app 503, kiểm tra env live.
 
-## 4. Deploy Vercel
-1. Giải nén ZIP. Đưa **nội dung** thư mục `storvex-v0.1.0` lên root của repository GitHub private (có `package.json`, `vercel.json`, `api/`, `public/`). Có thể dùng Zipverra full sync cho repository mới, không ghi đè repo khác.
-2. Vào https://vercel.com/new → Import repository. Framework Preset: Other; Root Directory: thư mục chứa package.json; Node.js 22.x; Build Command `npm run build`; Output Directory `public`. Hai thiết lập sau đã có trong vercel.json. Không cần cài database Vercel. Vercel tạo Node function từ `api/index.js`.
-3. **Nếu chỉ chạy demo**: không cần env, hoặc `STORVEX_MODE=demo`. Nếu chạy thực tế, cấu hình Settings → Environment Variables (Production; dùng sheet riêng nếu cấu hình Preview):
+## Nâng cấp dữ liệu V0.1.0 — bắt buộc trước khi đưa frontend live
 
-| Key | Value |
-| --- | --- |
-| STORVEX_MODE | live |
-| GAS_URL | URL Web App `/exec` ở bước 3 |
-| GAS_SECRET | đúng giá trị đã đặt ở Script Properties |
-| SESSION_SECRET | secret ngẫu nhiên khác GAS_SECRET |
-| ADMIN_PASSWORD | mật khẩu ngẫu nhiên mạnh tối thiểu 16 ký tự |
+Chi tiết trong `MIGRATION.md` và file TXT riêng. Thao tác trên **chính Sheet V0.1.0**; không chạy trên một Sheet khác. Tạm ngừng ghi kho và kiểm tra không có giao dịch chưa xác nhận. Tạo thư mục Drive private, thêm `DRIVE_FOLDER_ID` và giữ `GAS_SECRET` cũ trong Apps Script Project Settings. Sao lưu thủ công Google Sheet trước khi thao tác.
 
-4. Deploy (hoặc Redeploy sau khi đổi env). Mở URL Vercel. Kiểm tra `/api/index?action=status` trả `mode: live`, `configured: true` (không chứa secret). Đăng nhập. Kho live ban đầu trống. Tạo SKU thử nghiệm, nhập 10, xuất 3, tồn phải là 7, thử xuất 8 phải bị từ chối. Đăng nhập trên thiết bị khác, refresh kiểm tra tồn đồng bộ. Cấu hình → Sao lưu lên Google Drive để kiểm tra file JSON nếu đã thêm folder ID.
-5. Dùng domain HTTPS; không public mật khẩu. V0.1.0 chưa có rate limit đăng nhập phân tán, MFA hoặc thu hồi mọi phiên ngay lập tức; dùng mật khẩu entropy cao, cân nhắc Vercel Firewall/Deployment Protection phù hợp, không mở rộng cho người dùng bên ngoài trước khi nâng cấp bảo mật. Đổi SESSION_SECRET để vô hiệu hóa mọi phiên cũ, redeploy. Xóa cookie khi đăng xuất trên thiết bị hiện tại.
+1. Vào Extensions → Apps Script trong Sheet cũ. Thay Code.gs bằng **toàn bộ** file `google-apps-script/Code.gs` mới. Code cũ không tự xuất hiện trong bản mới; giữ bản sao ZIP V0.
+2. Chạy `setupStorvex()`; tạo `StateV1`, `JournalV1`, không xóa `Products`, `Movements`.
+3. Chạy `previewMigration()` và xem log return; kiểm tra số sản phẩm, giao dịch và từng SKU có `before === after`. Nếu có lỗi, dừng và giữ nguyên V0.
+4. Chạy `applyMigration()`. Hàm tự tạo **backup JSON trước khi ghi** trong Drive, kiểm tra số tồn và thêm snapshot V1. Chạy lại sẽ trả `ALREADY_APPLIED`, không nhập trùng.
+5. Chạy `previewMigration()` lần nữa phải thấy `Already migrated`. So sánh tồn từng SKU trong UI V1 sau khi deploy. **Không** reset Sheet, không copy thủ công số tồn, không xóa tab V0.
+6. Deploy → Manage deployments → Edit → New version → Deploy (giữ URL `/exec` hoặc cập nhật `GAS_URL` nếu tạo deployment mới). Sau đó mới deploy source V1 trên Vercel. Khi lập phiếu live, luôn thao tác thông qua UI.
 
-Tài liệu chính thức: https://vercel.com/docs/functions/runtimes/node-js ; https://vercel.com/docs/project-configuration/vercel-json ; https://developers.google.com/apps-script/guides/web .
+Nếu snapshot lỗi vì vượt 35.000 ký tự, không tự chia dữ liệu hay xoá lịch sử. Giữ V0 chạy, chuyển hệ thống lưu trữ trước; báo lỗi kèm kích thước/ước lượng để lập kế hoạch chuyển đổi. Nếu mất kết nối khi ghi V1, kiểm tra trạng thái trong app và dùng “Thử lại cùng mã”. `StateV1` là nguồn chuẩn: hàng PENDING không công bố; hàng COMMITTED là dữ liệu đã xác nhận. `JournalV1` là phụ trợ. Không sửa các tab này bằng tay. Để quay lại V0, khôi phục **bản sao Sheet V0 trước migration** và ZIP V0 rồi redeploy, tránh làm trên Sheet đã có phiếu V1 vì sẽ mất dữ liệu mới. Sao lưu V1 trước mọi rollback.
 
-## 5. Bảo toàn dữ liệu & giới hạn
-- Vercel giữ secrets server-side, ký request HMAC SHA-256 có timestamp 5 phút. Cookie HttpOnly, SameSite=Strict, Secure khi deploy, 8 giờ. Không có secret trong bundle client.
-- ScriptLock serialize cả list và ghi. SKU unique; số lượng phải nguyên dương; tồn được tính từ ledger; xuất vượt tồn bị chặn trong lock. Mã request đảm bảo retry cùng payload không tạo thêm dòng. Không được chỉnh Sheet trực tiếp hay dùng nhiều script project ghi cùng một Sheet. Không phải giao dịch ACID của database SQL.
-- Nếu mạng lỗi, app giữ yêu cầu trong sessionStorage của tab hiện tại để thử lại. Không đóng tab khi giao dịch chưa được xác nhận. Nếu đã đóng, kiểm tra thẻ kho trước khi tạo giao dịch mới. Backup Drive có thể tạo nhiều bản nếu retry. Bản demo không bảo đảm đồng thời đa tab.
-- Apps Script có quota và giới hạn thời gian. V0.1.0 tải toàn bộ ledger; chỉ phù hợp kho nhỏ/thử nghiệm. Không cam kết hiệu năng/uptime tuyệt đối, chưa load-test dữ liệu lớn. Google Sheets/Drive không dùng cơ chế pause vì một tuần không truy vấn như Supabase Free, nhưng vẫn có giới hạn dịch vụ. Phí Vercel/Google tùy gói, quota và mục đích sử dụng; kiểm tra điều khoản gói trước khi vận hành thương mại.
-- Tải backup định kỳ và lưu ngoài tài khoản Google. JSON backup chưa có khôi phục tự động; không import bằng tay vào sheet đang chạy. Chưa đồng bộ file ảnh/chứng từ.
+## Deploy Vercel qua GitHub
 
-## 6. Kiểm thử & cấu trúc
-`npm run check` kiểm tra cú pháp JS/GAS và file cấu hình. `npm test` có 11 test Node, gồm domain, API với upstream mock, GAS với Sheets/Drive/Lock mock. Không thay thế kiểm thử tích hợp trên tài khoản Google và Vercel thực tế.
+1. Repo mới: `git init`, `git add .`, `git commit -m "Storvex V1.0.0"`, tạo repository private và push branch theo hướng dẫn GitHub. Repo đã có: clone/fetch trước, so sánh và tích hợp các thay đổi không thuộc ZIP, commit, `git pull --rebase` nếu báo fetch first; **không force push**.
+2. Vercel → Add New → Project → import repo, chọn đúng branch và root có `package.json`. Framework Other, Node.js 22.x, Build `npm run build`, Output `public`. Các thiết lập Output/Function có trong `vercel.json`.
+3. Vercel Settings → Environment Variables (Production):
 
-```
-public/               UI, domain demo, styles, PWA, icons
-api/index.js          Vercel Node API/auth/proxy
- google-apps-script/  Code.gs (server nghiệp vụ live)
-scripts/              dev server và check
- tests/               test tự động
-vercel.json           cấu hình deploy
-.env.example          tên biến môi trường (không có secret thật)
-```
+| Tên | Giá trị | Nơi dùng |
+| --- | --- | --- |
+| STORVEX_MODE | `live` | server |
+| GAS_URL | Web App `/exec` của Google Script đã update | server |
+| GAS_SECRET | giống Script Properties cũ | server |
+| SESSION_SECRET | 64 ký tự hex, khác GAS_SECRET | server |
+| ADMIN_PASSWORD | mật khẩu mạnh >=16 ký tự | server |
 
-## 7. Roadmap
-Xem ROADMAP.md. V0.1.0 hoàn thành source nền tảng; chờ Boss deploy/UAT. Phiên bản kế tiếp V1.0.0 — Core Inventory Management.
+Lệnh tạo mỗi secret (chạy riêng 2 lần): `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Không đặt secret vào repo hay frontend; `.env.example` chỉ có mẫu. Sau đổi env phải Redeploy. Kiểm tra `/api/index?action=status`: `mode:live`, `configured:true`. Đăng nhập, đối chiếu tồn từng SKU, tạo phiếu nháp 2 dòng rồi xác nhận, xuất vừa đủ, thử xuất vượt tồn, thử hủy phiếu và so lại thẻ kho. Sau này push lên branch Vercel đã kết nối sẽ tạo deploy mới. Nếu GAS báo Unauthorized, kiểm tra secret hai bên, URL `/exec`, deployment New version và quyền Web App. Nếu Vercel 502 sau khi lưu, kiểm tra phiếu trước khi lập mới, bấm thử lại mã cũ.
+
+Google Script Web App: Execute as Me, access Anyone; spreadsheet và folder Drive luôn private. Không cung cấp link Script cho bên ngoài. Cần chính sách Workspace cho phép triển khai này. Có thể dùng demo độc lập bằng `STORVEX_MODE=demo`, không kết nối Sheet.
+
+**Trạng thái bàn giao:** Source được build/test; chưa push GitHub, chưa deploy Vercel hay chạy migration trên Sheet thật vì chưa có repo/Sheet và quyền truy cập. Test thực tế trên trình duyệt và tải lớn cần Boss UAT. Gửi ZIP phiên bản này khi muốn phát triển bản tiếp theo.
