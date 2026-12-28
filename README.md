@@ -78,3 +78,6 @@ Read [UPGRADE-V1.1.0.md](UPGRADE-V1.1.0.md) before deploying. The original V1.0 
 
 ## V1.2.0 — Barcode & QR Management
 Read [UPGRADE-V1.2.0.md](UPGRADE-V1.2.0.md) before deploying. Earlier V1.0/V1.1 sections are historical reference. See TEST-REPORT.md for current verified results.
+
+## V1.3.0 — Multi-Warehouse Management
+Read [UPGRADE-V1.3.0.md](UPGRADE-V1.3.0.md) for this release. Older sections are historical. See TEST-REPORT.md and ROADMAP.md.

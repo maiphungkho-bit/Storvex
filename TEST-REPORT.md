@@ -1,38 +1,34 @@
-# Storvex V1.2.0 — Test report (28/12/2026)
-## Executed
-- npm ci (baseline) and npm install pinned dependencies: PASS. Node v24.24.0 local; target Node 22.x unchanged, npm emitted engine warning; Vercel runtime not tested.
-- npm run build: PASS (esbuild regenerated browser bundle + combined Apps Script and source syntax checks).
-- npm test: PASS, 14/14 Node tests + 2/2 DOM smoke scripts.
-- Regressions: auth API/HMAC, migration old schema, draft/post/cancel, weighted average, negative stock, import validation, XLSX, storage metadata/checksum/settings.
-- New: checksum and leading zero, UPC alias collision, lookup index 5,000 synthetic products + 100 accumulated scans, real QR matrix and Code128/EAN13/EAN8/UPC SVG generation.
-- In-memory GAS mock: 5,000 product StateV1 chunked snapshot read/write, pre-migration backup once, idempotent marker, sequence retry, duplicate code, stocktake 0 and missing count, single atomic inventory commit, duplicate completion guard.
-- PDF: actual jsPDF 500 repeated image labels on 14 A4 pages at 50x30mm. Fixture PNG rather than actual label raster; QR and barcode encoders tested separately. Printed readability not verified.
-- jsdom: dashboard/product/draft/post/stock/theme; barcode 100 HID-like Enter events transfer correct quantity to draft, ledger unchanged.
-- Attempted browser test: blocked because the Chromium executable is not installed in this execution environment. scripts/browser-smoke.py can be run locally where Python Playwright/Chromium is installed. Responsive CSS and camera not validated on physical devices.
-
-## AC matrix
-| AC | Implemented | Verification |
-|---|---|---|
-| 01 barcode management | Create/edit/disable, Excel import, multiple codes | Duplicate mock PASS; UI import live pending |
-| 02 QR | Real QR encoder, download/label | QR matrix PASS; physical roundtrip pending |
-| 03 generator | Code128 sequence / QR, multiple selected sequentially | Sequence retry PASS; batch live pending |
-| 04 camera | ZXing, facing mode, flash supported hardware | Pending camera/permission UAT |
-| 05 HID | Enter/Tab in dedicated focus input | DOM Enter PASS; hardware/Tab physical pending |
-| 06 lookup | Cache, stock SKU/price/units | Index PASS; embedded media/history not implemented |
-| 07 receipt | Draft basket, base conversion | DOM PASS; live receipt pending |
-| 08 issue | Basket warning plus existing post validation | Core negative PASS; live pending |
-| 09 batch | Local basket and event queue | 100 DOM events PASS; real scanner pending |
-| 10 stocktake | Create/open/count/cancel | GAS mock PASS; live pending |
-| 11 reconcile | Compare current, stale marker, atomic adjustment | GAS mock PASS for single adjustment/retry; broader mixed movement UAT pending |
-| 12 designer | Configurable template/font/logo | Source built; live UI pending |
-| 13 print | True PDF and image encoder | Encoder + PDF fixture PASS; printed QR/barcode pending |
-| 14 batch print | Manual/receipt batch <=500 | 500 PDF fixture PASS |
-| 15 validation | format/checksum/duplicate | Node PASS |
-| 16 history | queue + server batch + 90-day visible window | Source built; retention physical cleanup not implemented |
-| 17 quick action | Dashboard/menu/doc form | Dashboard DOM PASS; live pending |
-| 18 settings | sound/vibrate/continuous/debounce | UI source; live pending; per-format selection not implemented |
-| 19 migration | idempotent backup-first/10 tab | mock PASS |
-| 20 UI/performance | responsive styles, index, build | Build and mock 5000 PASS; real PC/Mobile and camera latency pending |
-
+# Storvex V1.3.0 — Test report
+## Kiểm thử đã thực hiện
+- Local Node 24.24.0, build esbuild + syntax GAS/JS PASS; target Node 22 Vercel giữ nguyên, chưa xác minh live.
+- npm test: 19/19 automated tests + 3/3 DOM smoke. Hồi quy API auth, core V1.0, storage V1.1 và barcode V1.2.
+- Mock GAS: migration backup-first, idempotent marker, scoped stocktake (kho B 7, kho mặc định 0), giữ snapshot.
+- Core: kho nguồn 120, chuyển 40, nhận 25 rồi 15; tổng số lượng 120, giá trị 12.000; chặn xuất/reception trùng trạng thái và vượt tồn. Hoàn phần còn lại; thất thoát explicit. Kho/vị trí độc lập, chặn xuất âm, hủy phiếu thường.
+- Logical index: 20 kho, 5.000 sản phẩm, 1.000 vị trí, 20.000 unique location/product balances in memory. Không phải test lưu 20k record Sheets.
+- DOM: 100 lượt HID mô phỏng, chuyển vào phiếu nháp; tạo kho, chuyển context, form nhập đặt kho đúng. Không kiểm thử trình duyệt thật.
+- V1.2 PDF 500 tem fixture và QR/Barcode encoders regression PASS.
+## AC
+| AC | Source / verification |
+|---|---|
+|01 kho|Core + DOM tạo/chuyển ngữ cảnh PASS; Live pending|
+|02 vị trí|Core cross-warehouse parent guard PASS; QR thực tế pending|
+|03 dashboard|Source totals; visual UAT pending|
+|04 inventory|Core isolated stock PASS|
+|05 switching|DOM PASS|
+|06 receipt|DOM + core PASS; Live pending|
+|07 issue|Overdraw by warehouse/location PASS|
+|08 transfer|Core create/confirm/dispatch PASS|
+|09 approval|State guard PASS; signed API upstream live pending|
+|10 in-transit|Partial/complete/return/loss PASS|
+|11 stocktake|Mock scoped adjustment PASS|
+|12 limits|Source; live UI pending|
+|13 alerts|Min/max list + transfer status; scheduled overdue not implemented|
+|14 ledger|Scoped immutable events; UI/export pending|
+|15 barcode QR|Code generation and lookup source; physical scan pending|
+|16 global|Quantity/value conservation PASS|
+|17 comparison|Warehouse overview; advanced chart/aging pending|
+|18 reports|Excel/PDF source; warehouse PDF/Drive UAT pending|
+|19 migration|Mock backup first/idempotent PASS|
+|20 UX/perf|Build + DOM + in-memory index PASS; live scale pending|
 ## Release gate
-Staging/UAT only. Not all 20 AC fully accepted. Do not claim production readiness or live data preservation until end-to-end UAT. Baseline V1.1 incomplete functions are not declared complete. See UPGRADE-V1.2.0.md for all restrictions and rollback caveats.
+Staging/UAT only; no production migration/deploy performed. 20 AC not fully accepted. See guide for known gaps.
