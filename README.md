@@ -75,3 +75,6 @@ Google Script Web App: Execute as Me, access Anyone; spreadsheet và folder Driv
 
 ## V1.1.0 upgrade (partial / staging)
 Read [UPGRADE-V1.1.0.md](UPGRADE-V1.1.0.md) before deploying. The original V1.0 instructions above remain baseline reference.
+
+## V1.2.0 — Barcode & QR Management
+Read [UPGRADE-V1.2.0.md](UPGRADE-V1.2.0.md) before deploying. Earlier V1.0/V1.1 sections are historical reference. See TEST-REPORT.md for current verified results.
