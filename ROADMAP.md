@@ -16,3 +16,5 @@
 Development preview only; 25-item scope remains open. V1.5.0 Advanced Reports & Analytics follows completion and UAT.
 
 V1.4.0 R2 candidate: additional implementation; release gate remains open. V1.5.0 Advanced Reports & Analytics remains next after release gate.
+
+V1.5.0 — Development Candidate (partial; not production ready). V1.6.0 remains planned.

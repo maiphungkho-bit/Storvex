@@ -11,3 +11,6 @@ Partial commercial workflow; see TEST-REPORT-V1.4.0.md.
 
 ## V1.4.0 R2 candidate
 Partner metadata, credit checks, effective price lists, divisible freight allocation, multi-order payment, cash/debt reports, CSV/print, SKU input, payment method. Not a completed release; see test report.
+
+## V1.5.0 Development Candidate
+Partial analytics and adaptive navigation/card foundation; full build and UAT blocked.
