@@ -1,0 +1,2 @@
+# V1.4.0 R2 — testing only
+Use a copy of Sheets and Drive with a separate test GAS deployment and Vercel environment. Preserve production configuration and data. Backup first. Replace consolidated Code.gs only, run setupCommercialV14, deploy new GAS version, then test frontend. Existing commercial schema 14 is preserved. npm ci and npm test required in connected environment. Do not overwrite production or roll back to old code after commercial transactions without verified backup. See TEST-REPORT-V1.4.0.md for blockers.
