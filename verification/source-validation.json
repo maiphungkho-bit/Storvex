@@ -1,0 +1,14 @@
+{
+  "release": "1.6.0",
+  "date": "2026-12-30",
+  "node": "22.24.0",
+  "build": "PASS",
+  "nodeTests": {
+    "tests": 60,
+    "pass": 60,
+    "fail": 0
+  },
+  "domSmokeFlows": 5,
+  "googleLiveUAT": "NOT_RUN",
+  "productionDeployment": "NOT_PERFORMED"
+}

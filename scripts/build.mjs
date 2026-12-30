@@ -1,1 +1,27 @@
-import {readFileSync,writeFileSync} from 'node:fs';import {build} from 'esbuild';const core=readFileSync('public/core.js','utf8'),server=readFileSync('google-apps-script/Server.gs','utf8');writeFileSync('google-apps-script/Code.gs',core+'\n'+readFileSync('public/warehouse-core.js','utf8')+'\n'+server+'\n'+readFileSync('google-apps-script/Storage.gs','utf8')+'\n'+readFileSync('public/barcode-core.js','utf8')+'\n'+readFileSync('google-apps-script/Barcode.gs','utf8')+'\n'+readFileSync('google-apps-script/Warehouse.gs','utf8')+'\n'+readFileSync('public/commercial-core.js','utf8')+'\n'+readFileSync('google-apps-script/Commercial.gs','utf8')+'\n'+readFileSync('public/analytics-core.js','utf8')+'\n'+readFileSync('google-apps-script/Analytics.gs','utf8'));await build({entryPoints:['public/app-v1.js'],outfile:'public/bundle.js',bundle:true,minify:true,platform:'browser',target:['es2022']});console.log('Built Code.gs and browser bundle');
+import { readFileSync, writeFileSync } from "node:fs";
+import { build } from "esbuild";
+const gasSources = [
+  "public/core.js",
+  "public/warehouse-core.js",
+  "google-apps-script/Server.gs",
+  "google-apps-script/Storage.gs",
+  "public/barcode-core.js",
+  "google-apps-script/Barcode.gs",
+  "google-apps-script/Warehouse.gs",
+  "public/commercial-core.js",
+  "google-apps-script/Commercial.gs",
+  "public/analytics-core.js",
+  "google-apps-script/Analytics.gs",
+  "public/security-core.js",
+  "google-apps-script/Security.gs",
+  "google-apps-script/Workflow.gs",
+  "google-apps-script/SecurityIndex.gs",
+  "google-apps-script/Partitions.gs",
+  "google-apps-script/Queries.gs",
+  "google-apps-script/FullBackup.gs",
+  "google-apps-script/OperationApproval.gs",
+  "google-apps-script/StateTransport.gs"
+];
+writeFileSync("google-apps-script/Code.gs", gasSources.map((path) => readFileSync(path, "utf8")).join("\n"));
+await build({ entryPoints: ["public/app-v1.js"], outfile: "public/bundle.js", bundle: true, minify: true, platform: "browser", target: ["es2022"] });
+console.log("Built Code.gs and browser bundle");

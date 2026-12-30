@@ -1,2 +1,134 @@
-(()=>{const groups=[['Tổng quan',['dashboard']],['Danh mục',['products','categories','units','barcode','suppliers','customers']],['Quản lý kho',['warehouses','receipts','issues','stock','ledger','alerts']],['Báo cáo',['reports','analytics']],['Hệ thống',['audit','settings']]],labels={dashboard:'Tổng quan',products:'Sản phẩm',categories:'Nhóm sản phẩm',units:'Đơn vị tính',barcode:'Barcode & QR',suppliers:'Nhà cung cấp',customers:'Khách hàng',warehouses:'Quản lý đa kho',receipts:'Nhập kho',issues:'Xuất kho',stock:'Tồn kho',ledger:'Thẻ kho',alerts:'Cảnh báo',reports:'Báo cáo kho',analytics:'Phân tích',audit:'Nhật ký',settings:'Cấu hình',commercial:'Mua bán & công nợ'},defaults=['dashboard','stock','receipts','issues'],key='storvex-nav-v15';let pins;try{pins=JSON.parse(localStorage.getItem(key));if(!Array.isArray(pins))throw Error();pins=[...new Set(pins.filter(x=>labels[x]&&x!=='commercial'))].slice(0,4)}catch{pins=defaults.slice()}const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n};function go(id){if(id==='analytics')return globalThis.StorvexOpenAnalytics();if(id==='commercial')return document.querySelector('[data-commercial-open]')?.click();document.querySelector(`.sidebar [data-page="${id}"]`)?.click()}function more(){const d=el('dialog');document.body.append(d);const h=el('div',null,'dialog-head');h.append(el('h2','Thêm'));const close=el('button','Đóng');close.onclick=()=>d.close();h.append(close);d.append(h);const body=el('div',null,'dialog-body');d.append(body);let draft=pins.slice(),editing=false;function draw(){body.replaceChildren();const edit=el('button',editing?'Hủy':'Tùy chỉnh thanh điều hướng');edit.onclick=()=>{editing=!editing;draft=pins.slice();draw()};body.append(edit);if(editing){draft.forEach((id,i)=>{const row=el('div',null,'v15-edit-row');row.append(el('span',labels[id]));for(const [t,delta] of [['↑',-1],['↓',1],['×',0]]){const b=el('button',t);b.onclick=()=>{if(!delta)draft.splice(i,1);else if(i+delta>=0&&i+delta<draft.length)[draft[i],draft[i+delta]]=[draft[i+delta],draft[i]];draw()};row.append(b)}body.append(row)});const save=el('button','Lưu','primary');save.onclick=()=>{pins=draft.slice();localStorage.setItem(key,JSON.stringify(pins));editing=false;bar();draw()};body.append(save);const reset=el('button','Mặc định');reset.onclick=()=>{draft=defaults.slice();draw()};body.append(reset)}const input=el('input');input.placeholder='Tìm chức năng';body.append(input);const list=el('div');body.append(list);function fill(){list.replaceChildren();for(const [name,ids] of [...groups,['Thương mại',['commercial']]]){const matches=ids.filter(id=>labels[id].toLowerCase().includes(input.value.toLowerCase()));if(!matches.length)continue;list.append(el('h3',name));const grid=el('div',null,'v15-grid');for(const id of matches){const b=el('button',labels[id]);b.disabled=editing&&(draft.includes(id)||draft.length>=4||id==='commercial');b.onclick=()=>{if(editing){draft.push(id);draw()}else{d.close();go(id)}};grid.append(b)}list.append(grid)}}input.oninput=fill;fill()}d.addEventListener('close',()=>d.remove());draw();d.showModal()}function bar(){document.querySelector('.v15-bottom')?.remove();if(!document.querySelector('.shell'))return;const b=el('nav',null,'v15-bottom');for(const id of pins){const x=el('button',labels[id]);x.onclick=()=>go(id);b.append(x)}const m=el('button','Thêm');m.onclick=more;b.append(m);document.querySelector('.shell').append(b)}function enhance(){const nav=document.querySelector('.sidebar nav');if(!nav||nav.dataset.v15)return;nav.dataset.v15='1';const buttons=[...nav.querySelectorAll('[data-page]')];for(const [name,ids] of groups){const d=el('details',null,'v15-tree'),s=el('summary',name);d.append(s);for(const id of ids){const b=buttons.find(x=>x.dataset.page===id);if(b)d.append(b);else if(id==='analytics'){const a=el('button',labels[id],'nav-item');a.onclick=()=>go(id);d.append(a)}}const k='storvex-tree-'+name;d.open=d.querySelector('.active')!==null||localStorage.getItem(k)==='1';d.ontoggle=()=>localStorage.setItem(k,d.open?'1':'0');nav.append(d)}bar()}new MutationObserver(enhance).observe(document.querySelector('#app'),{childList:true,subtree:true});enhance();})();
-(()=>{function label(){document.querySelectorAll('.table-wrap table').forEach(t=>{const h=[...t.querySelectorAll('thead th')].map(x=>x.textContent);t.querySelectorAll('tbody tr').forEach(r=>[...r.cells].forEach((c,i)=>{if(c.dataset.label!==h[i])c.dataset.label=h[i]||'Thao tác'}))})}new MutationObserver(label).observe(document.body,{childList:true,subtree:true});label()})();
+(() => {
+  const groups = [["Tổng quan", [["Không gian làm việc", ["dashboard", "analytics"]]]], ["Danh mục", [["Hàng hóa", ["products", "categories", "units", "barcode"]], ["Đối tác", ["suppliers", "customers", "commerce-prices"]]]], ["Quản lý kho", [["Tác nghiệp", ["receipts", "issues", "stock", "ledger", "warehouses"]], ["Theo dõi", ["alerts", "audit"]]]], ["Kinh doanh", [["Đơn hàng", ["commerce-purchase", "commerce-sale", "commerce-pos"]], ["Tài chính", ["commerce-payments", "commerce-reports"]]]], ["Hệ thống", [["Quản trị", ["settings"]]]]], labels = { dashboard: "Tổng quan", analytics: "Phân tích", products: "Hàng hóa", categories: "Danh mục", units: "Đơn vị", barcode: "Barcode & QR", suppliers: "Nhà cung cấp", customers: "Khách hàng", receipts: "Nhập kho", issues: "Xuất kho", stock: "Tồn kho", ledger: "Thẻ kho", warehouses: "Đa kho", alerts: "Cảnh báo", audit: "Nhật ký", settings: "Cấu hình", "commerce-purchase": "Mua hàng", "commerce-sale": "Bán hàng", "commerce-pos": "POS", "commerce-payments": "Công nợ", "commerce-prices": "Bảng giá", "commerce-reports": "Báo cáo kinh doanh" }, resource = (p) => p.startsWith("commerce-") ? "commercial" : p === "analytics" ? "reports" : ["dashboard", "stock", "ledger"].includes(p) ? "inventory" : p === "barcode" ? "barcode" : p;
+  const el = (tag, text, cls) => {
+    const n = document.createElement(tag);
+    if (text) n.textContent = text;
+    if (cls) n.className = cls;
+    return n;
+  }, key = "storvex-nav-v15", defaults = ["dashboard", "stock", "receipts", "issues"];
+  function can(p) {
+    return globalThis.StorvexCan?.(resource(p), "read") ?? true;
+  }
+  function go(p) {
+    if (p === "barcode" || p === "warehouses") document.querySelector('.sidebar [data-page="' + p + '"]')?.click();
+    else globalThis.StorvexNavigate?.(p);
+  }
+  function pins() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(key));
+      if (Array.isArray(saved)) return [...new Set(saved.filter((p) => labels[p] && can(p)))].slice(0, 4);
+    } catch {
+    }
+    return defaults.filter(can);
+  }
+  function more() {
+    const d = el("dialog"), head = el("div", null, "dialog-head"), body = el("div", null, "dialog-body");
+    head.append(el("h2", "Thêm"));
+    const close = el("button", "Đóng");
+    close.onclick = () => d.close();
+    head.append(close);
+    d.append(head, body);
+    document.body.append(d);
+    const q = el("input");
+    q.placeholder = "Tìm chức năng";
+    body.append(q);
+    const list = el("div", null, "v15-grid");
+    body.append(list);
+    function fill() {
+      list.replaceChildren();
+      Object.keys(labels).filter((p) => can(p) && labels[p].toLocaleLowerCase("vi").includes(q.value.toLocaleLowerCase("vi"))).forEach((p) => {
+        const b = el("button", labels[p]);
+        b.onclick = () => {
+          d.close();
+          go(p);
+        };
+        list.append(b);
+      });
+      const account = el("button", "Tài khoản & quyền");
+      account.onclick = () => {
+        d.close();
+        globalThis.StorvexOpenSecurity?.();
+      };
+      list.append(account);
+    }
+    q.oninput = fill;
+    fill();
+    const customize = el("button", "Ghim màn hình hiện tại");
+    customize.onclick = () => {
+      const selected = document.querySelector(".sidebar .active[data-page]")?.dataset.page;
+      if (!selected) return;
+      const current = pins().filter((x) => x !== selected);
+      current.push(selected);
+      localStorage.setItem(key, JSON.stringify(current.slice(-4)));
+      bar();
+    };
+    body.append(customize);
+    d.addEventListener("close", () => d.remove());
+    d.showModal();
+  }
+  function bar() {
+    document.querySelector(".v15-bottom")?.remove();
+    const shell = document.querySelector(".shell");
+    if (!shell) return;
+    const nav = el("nav", null, "v15-bottom");
+    pins().forEach((p) => {
+      const b2 = el("button", labels[p]);
+      b2.onclick = () => go(p);
+      nav.append(b2);
+    });
+    const b = el("button", "Thêm");
+    b.onclick = more;
+    nav.append(b);
+    shell.append(nav);
+    const main = document.querySelector(".content");
+    if (main && !main.querySelector("[data-mobile-warehouse]")) {
+      const source = document.querySelector("#warehouse-select");
+      if (source) {
+        const box = el("label", "Kho làm việc", "mobile-warehouse"), select = source.cloneNode(true);
+        select.removeAttribute("id");
+        select.dataset.mobileWarehouse = "1";
+        select.onchange = () => {
+          const original = document.querySelector("#warehouse-select");
+          original.value = select.value;
+          original.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        box.append(select);
+        main.prepend(box);
+      }
+    }
+  }
+  function enhance() {
+    const nav = document.querySelector(".sidebar nav");
+    if (!nav || nav.dataset.tree16) return;
+    nav.dataset.tree16 = "1";
+    const buttons = [...nav.querySelectorAll("[data-page]")];
+    for (const [title, children] of groups) {
+      const top = el("details", null, "v15-tree"), summary = el("summary", title);
+      top.append(summary);
+      for (const [name, ids] of children) {
+        const sub = el("details", null, "v16-subtree");
+        sub.append(el("summary", name));
+        ids.forEach((id) => {
+          const b = buttons.find((x) => x.dataset.page === id);
+          if (b && can(id)) {
+            b.prepend(el("span", "◇", "nav-symbol"));
+            sub.append(b);
+          }
+        });
+        if (sub.children.length > 1) {
+          sub.open = !!sub.querySelector(".active");
+          top.append(sub);
+        }
+      }
+      if (top.children.length > 1) {
+        top.open = !!top.querySelector(".active") || localStorage.getItem("storvex-tree-" + title) === "1";
+        top.ontoggle = () => localStorage.setItem("storvex-tree-" + title, top.open ? "1" : "0");
+        nav.append(top);
+      }
+    }
+    for (const b of buttons) if (!can(b.dataset.page)) b.hidden = true;
+    bar();
+  }
+  new MutationObserver(enhance).observe(document.querySelector("#app"), { childList: true, subtree: true });
+  enhance();
+})();

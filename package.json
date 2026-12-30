@@ -1,6 +1,6 @@
 {
   "name": "storvex",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,14 +10,14 @@
     "dev": "npm run build && node scripts/dev.mjs",
     "build": "node scripts/build.mjs && node scripts/check.mjs",
     "check": "node scripts/check.mjs",
-    "test": "npm run build && node --test tests-v1/*.test.mjs && node scripts/ui-smoke.mjs && node scripts/barcode-smoke.mjs && node scripts/warehouse-smoke.mjs"
+    "test": "npm run build && node --test tests-v1/*.test.mjs && node scripts/ui-smoke.mjs && node scripts/barcode-smoke.mjs && node scripts/warehouse-smoke.mjs && node scripts/security-ui-smoke.mjs && node scripts/workspace-smoke.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
     "jsdom": "27.4.0"
   },
   "dependencies": {
-    "@zxing/browser": "0.2.1",
+    "@zxing/browser": "0.1.5",
     "fflate": "0.8.3",
     "jsbarcode": "3.12.3",
     "jspdf": "4.2.1",

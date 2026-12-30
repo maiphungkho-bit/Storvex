@@ -1,33 +1,30 @@
-# Storvex V1.0.0 — Core Inventory Management
+# Storvex V1.6.0 — User & Permission Management
 
-Source nâng cấp từ chính ZIP V0.1.0. Web app một kho / một quản trị, Vercel Node.js Functions + Google Apps Script + Sheets + Drive; demo localStorage không thay thế live. Giao diện PC/mobile, dark/light, danh mục, phiếu nhiều dòng, nháp/xác nhận/hủy có phiếu đảo, tồn và giá trị bình quân, thẻ kho, báo cáo XLSX, import danh mục XLSX, cảnh báo, audit, PWA.
+**Bàn giao source đầy đủ, ngày 30/12/2026.** Frontend, Node API, Apps Script tổng hợp, migration, automated tests, tài liệu và cấu hình build nằm trong cùng bộ source. Build/kiểm thử cục bộ được ghi riêng với kiểm thử Google Sheets/Drive thực tế. Chưa push GitHub hoặc deploy production ở lần bàn giao này.
 
-## Phạm vi 20 hạng mục và ranh giới
+Nền phát triển: đúng ZIP V1.5.0 Boss cung cấp (`71f44fbe840745809682b218ad73c889e0f4fa2d8628f846db002066c89efc5d`), tiếp tục từ checkpoint V1.6.0-dev.1. Giữ kiến trúc Google Sheets/Drive + Apps Script + Vercel và tên biến cấu hình hiện có; không đổi sang dịch vụ lưu trữ khác.
 
-| Hạng mục | Cung cấp trong bản này |
-| --- | --- |
-| Dashboard | KPI kho, cảnh báo, hoạt động gần đây; giá trị kho báo chưa rõ với legacy |
-| Sản phẩm | Thêm/sửa/ẩn, SKU, giá tham khảo, barcode dạng text, ngưỡng tồn |
-| Danh mục | Thêm/sửa/ẩn, cha con không tạo vòng |
-| Đơn vị | Tỷ lệ quy đổi cố định, lưu tỷ lệ từng dòng phiếu; đơn vị cơ sở là `Cái` với demo, không hỗ trợ đơn vị cơ sở riêng từng SKU |
-| Nhà cung cấp / khách hàng | Mã, tên, liên lạc; gắn với phiếu |
-| Phiếu nhập / xuất | Nhiều dòng, nháp, xác nhận, khóa tồn khi backend xử lý |
-| Vòng đời | Nháp có thể sửa/xóa; xác nhận không sửa; hủy sinh phiếu đảo và ghi lý do |
-| Tồn / thẻ kho / giá trị | Tính theo ledger; bình quân liên hoàn với phiếu có giá; V0 legacy chưa rõ giá |
-| Cảnh báo | Hết/sắp hết/vượt ngưỡng/chậm xuất, hiển thị trong app |
-| Báo cáo | Lọc ngày theo giờ Việt Nam, nhập-xuất-tồn theo kỳ, xuất XLSX; chưa phân trang server |
-| Import / export Excel | XLSX mẫu và xuất; import tối đa 200 dòng danh mục sản phẩm, nhóm, đơn vị, nhà cung cấp, khách hàng; chưa import phiếu / tồn đầu kỳ qua Excel |
-| Tìm kiếm / thao tác nhanh | Tìm ở trang, Ctrl+K, lọc thẻ kho theo SKU/ngày, tạo phiếu từ dashboard |
-| Audit / toàn vẹn | Audit cùng bản chụp, HMAC, lock, request ID, snapshot một hàng; audit đăng nhập chưa được ghi vào Sheet |
-| Giao diện / hiệu năng | Responsive, trạng thái lỗi/rỗng, bundle nhỏ, demo; tải toàn bộ dữ liệu mỗi lần list |
-| Migration | Tự sao lưu V0, preview, chuyển products/movements, đối chiếu tồn; không ghi đè tab cũ |
-| Security / deployment | Xác thực cookie HttpOnly, secret backend, rate limit tại một instance; chưa có rate limit phân tán, MFA, phân quyền nhiều người |
+## Những chức năng có trong source
 
-**Giới hạn quan trọng:** Google Sheets giới hạn một ô tối đa khoảng 50.000 ký tự; bản này chặn snapshot trên 35.000 ký tự JSON. Kho có nhiều giao dịch có thể chạm ngưỡng nhanh; không cam kết phù hợp vận hành kho lớn hoặc nhiều người ghi đồng thời. Migration dữ liệu V0 nhiều dòng cũng có thể không vừa snapshot. Cần chuyển sang PostgreSQL trước khi vượt ngưỡng. Giá trị kho legacy V0 luôn “Chưa rõ” cho tới khi chuyển dữ liệu sang hệ thống định giá mới; bản này **chưa có quy trình gán lại giá vốn cho legacy**, không dùng báo cáo giá trị để quyết toán kế toán. Hủy phiếu sau nhiều nghiệp vụ cần đối chiếu giá vốn thực tế. Tính năng nghiệp vụ quản trị nội bộ, không thay thế phần mềm kế toán.
+- Quản lý user, nhiều role, quyền theo cây/chức năng/hành động/kho, phạm vi cá nhân/được giao/phòng ban/nhóm; field rights; quản lý nhóm/phòng ban và phân công. Cho phép nhiều quy tắc của cùng chức năng cho các kho/phạm vi khác nhau. Bảo vệ role hệ thống và super admin cuối cùng.
+- Đăng nhập, scrypt, mật khẩu tạm buộc đổi, session ngẫu nhiên/cookie HttpOnly, CSRF, thu hồi phiên; TOTP/QR, recovery code một lần; phiên/nhóm thiết bị, lịch sử đăng nhập, activity/audit có phân trang.
+- Duyệt nhiều cấp tuần tự/song song, any/all, từ chối/trả lại/bổ sung/thu hồi; ngăn tự duyệt, kiểm tra lại quyền và dữ liệu trước khi thực hiện. Áp dụng cho phiếu thủ công và các thao tác tự ghi kho của POS, giao/nhận, trả hàng, chuyển kho, chốt kiểm kê. Kế hoạch dùng mã ghi nhận cố định để retry không ghi kho hai lần.
+- Profile/preferences theo tài khoản, theme chung và ghim riêng PC/mobile; version conflict và đồng bộ khi đăng nhập/kiểm tra mỗi 60 giây khi không chỉnh form.
+- Mua hàng, bán hàng, POS, thanh toán/công nợ, bảng giá/đối tác, báo cáo kinh doanh có màn hình riêng. POS hỗ trợ SKU/barcode, máy quét dạng bàn phím và camera; camera có nút dừng và fallback nhập mã.
+- Phí vận chuyển phân bổ đúng VND kể cả số lượng không chia hết; phí đã trả ghi vào dòng tiền riêng, không nhập nhầm vào công nợ nhà cung cấp. Hạn mức giữ chỗ cho cả đơn bán chưa giao; hoàn tiền/trả hàng theo giá trị đã ghi nhận.
+- Giá vốn/doanh thu từng lần giao được lưu bất biến; trả hàng phân bổ hết phần giá vốn gốc đến đồng cuối. Báo cáo theo ngày nghiệp vụ Việt Nam, có đầu kỳ và cuối kỳ công nợ; giao dịch sau ngày chốt không làm lệch số tại ngày chốt.
+- 14 góc nhìn báo cáo: tồn, ABC/lợi nhuận sản phẩm, khách hàng, nhà cung cấp, kho, công nợ, xu hướng, chi tiết mua bán, dòng tiền, FIFO tuổi tồn theo lượng, vòng quay, lịch sử hết hàng, dự báo/XYZ, so sánh kỳ. Report builder chọn cột/lọc/sắp xếp, lưu preset và tùy chỉnh dashboard; biểu đồ cột/đường, Excel và PDF có font tiếng Việt.
+- Navigation PC ba tầng, ghim màn hình mobile, chọn kho ngay trên mobile, bảng phân trang/card, ảnh sản phẩm tải khi cần, chọn nhiều để ẩn/hiện, chi tiết sản phẩm/chứng từ và thao tác vuốt mở chi tiết.
+- Lưu snapshot theo partition/manifest có checksum, đọc được dữ liệu StateV1 cũ. Không còn chặn snapshot 3 triệu ký tự. API danh sách/báo cáo có phân trang và revision; state lớn được truyền từng phần, gắn session/quyền, kiểm tra checksum, tránh response nguyên khối lớn.
+- Backup đầy đủ data/config/security và bản sao nhị phân của media/exports. Restore có preview, pre-backup, đối chiếu checksum, rollback khi lỗi, khóa khôi phục khi cần phục hồi thủ công; không hồi sinh phiên đăng nhập cũ. Dọn scan history cũ có preview, xác nhận và backup trước; giữ audit bảo mật.
 
-## Chạy local
+Ma trận theo chức năng và các tồn đọng đã xử lý nằm trong `SCOPE-V1.6.0.md`. Kết quả test nằm trong `TEST-REPORT-V1.6.0.md`.
 
-Yêu cầu Node.js 22.x, npm. Giải nén ZIP, mở terminal ngay thư mục có `package.json`:
+## Yêu cầu và chạy local
+
+Giữ Node **22.x** theo cấu hình baseline; lần xác minh dùng Node **v22.24.0** và v24.24.0. Cần npm và quyền tải dependency theo lockfile. Thư viện quét được khóa ở @zxing/browser 0.1.5 / @zxing/library 0.21.3 để tương thích engine Node22, thay cho peer Node24 của checkpoint; API camera/HID được giữ và kiểm tra lại.
+
+Giải nén ZIP, mở terminal tại thư mục có `package.json`:
 
 ```bash
 npm ci
@@ -36,48 +33,85 @@ npm test
 npm run dev
 ```
 
-Truy cập http://localhost:3000. Không có biến môi trường, app chạy demo; dữ liệu demo lưu tại từng trình duyệt. Nếu đã có demo V0.1.0 trên cùng origin, lần đầu mở V1 sẽ tự chuyển dữ liệu localStorage sang demo V1, không xóa demo V0. Trình duyệt không chia sẻ demo.
+Mở http://localhost:3000. Không cấu hình Live thì app chạy demo, dữ liệu chỉ lưu ở trình duyệt. Demo không thay Google Sheets hoặc hệ thống tài khoản Live.
 
-`npm run build` tạo `public/bundle.js` và `google-apps-script/Code.gs` từ `public/core.js` và `google-apps-script/Server.gs`. ZIP có sẵn hai file tạo bởi build; luôn build lại sau sửa source. `npm test` kiểm tra quy tắc nghiệp vụ, Apps Script giả lập, auth API, migration và DOM smoke bằng jsdom. Nếu npm báo Node engine, chuyển sang Node 22 và chạy lại `npm ci`. Nếu lỗi module, xóa node_modules rồi `npm ci` (không sửa package-lock). Nếu app 503, kiểm tra env live.
+`npm run build` tạo lại `public/bundle.js` và `google-apps-script/Code.gs`. File `Code.gs` đã gộp tất cả module; không sửa file sinh này rồi bỏ qua các file nguồn. `npm test` chạy Node tests và năm DOM smoke. Browser E2E là lệnh riêng theo phần kiểm thử dưới.
 
-## Nâng cấp dữ liệu V0.1.0 — bắt buộc trước khi đưa frontend live
+## Cấu hình môi trường
 
-Chi tiết trong `MIGRATION.md` và file TXT riêng. Thao tác trên **chính Sheet V0.1.0**; không chạy trên một Sheet khác. Tạm ngừng ghi kho và kiểm tra không có giao dịch chưa xác nhận. Tạo thư mục Drive private, thêm `DRIVE_FOLDER_ID` và giữ `GAS_SECRET` cũ trong Apps Script Project Settings. Sao lưu thủ công Google Sheet trước khi thao tác.
+| Biến | Đặt tại | Nội dung |
+|---|---|---|
+| STORVEX_MODE | Node/Vercel | `live` hoặc `demo` |
+| GAS_URL | Node/Vercel | Web App Apps Script `/exec` |
+| GAS_SECRET | Node/Vercel và Script Properties | Khóa HMAC giống nhau, tối thiểu 32 ký tự |
+| SESSION_SECRET | Node/Vercel | Khác GAS_SECRET, tối thiểu 32 ký tự; bảo vệ cookie/MFA |
+| ADMIN_PASSWORD | Node/Vercel | Bootstrap admin ban đầu, tối thiểu 16 ký tự |
+| SPREADSHEET_ID | Script Properties | ID spreadsheet hiện có |
+| DRIVE_FOLDER_ID | Script Properties | ID thư mục Drive private hiện có |
 
-1. Vào Extensions → Apps Script trong Sheet cũ. Thay Code.gs bằng **toàn bộ** file `google-apps-script/Code.gs` mới. Code cũ không tự xuất hiện trong bản mới; giữ bản sao ZIP V0.
-2. Chạy `setupStorvex()`; tạo `StateV1`, `JournalV1`, không xóa `Products`, `Movements`.
-3. Chạy `previewMigration()` và xem log return; kiểm tra số sản phẩm, giao dịch và từng SKU có `before === after`. Nếu có lỗi, dừng và giữ nguyên V0.
-4. Chạy `applyMigration()`. Hàm tự tạo **backup JSON trước khi ghi** trong Drive, kiểm tra số tồn và thêm snapshot V1. Chạy lại sẽ trả `ALREADY_APPLIED`, không nhập trùng.
-5. Chạy `previewMigration()` lần nữa phải thấy `Already migrated`. So sánh tồn từng SKU trong UI V1 sau khi deploy. **Không** reset Sheet, không copy thủ công số tồn, không xóa tab V0.
-6. Deploy → Manage deployments → Edit → New version → Deploy (giữ URL `/exec` hoặc cập nhật `GAS_URL` nếu tạo deployment mới). Sau đó mới deploy source V1 trên Vercel. Khi lập phiếu live, luôn thao tác thông qua UI.
+`.env.example` chỉ chứa mẫu. Không đưa secret vào frontend, repo hoặc ZIP. Dev server không tự đọc `.env`; xuất biến vào môi trường terminal hoặc dùng chức năng nạp env của Node. Giữ SESSION_SECRET ổn định; đổi khóa cần kế hoạch khôi phục MFA. ADMIN_PASSWORD chỉ tạo admin khi UsersV16 trống, không ghi đè mật khẩu của tài khoản đã có.
 
-Nếu snapshot lỗi vì vượt 35.000 ký tự, không tự chia dữ liệu hay xoá lịch sử. Giữ V0 chạy, chuyển hệ thống lưu trữ trước; báo lỗi kèm kích thước/ước lượng để lập kế hoạch chuyển đổi. Nếu mất kết nối khi ghi V1, kiểm tra trạng thái trong app và dùng “Thử lại cùng mã”. `StateV1` là nguồn chuẩn: hàng PENDING không công bố; hàng COMMITTED là dữ liệu đã xác nhận. `JournalV1` là phụ trợ. Không sửa các tab này bằng tay. Để quay lại V0, khôi phục **bản sao Sheet V0 trước migration** và ZIP V0 rồi redeploy, tránh làm trên Sheet đã có phiếu V1 vì sẽ mất dữ liệu mới. Sao lưu V1 trước mọi rollback.
+## Nâng cấp từ V1.5.0 hoặc checkpoint V1.6.0-dev.1
 
-## Deploy Vercel qua GitHub
+1. Giữ ZIP/deployment cũ, sao lưu spreadsheet/Drive và đối chiếu tồn, công nợ. Khi nâng cấp dữ liệu thật, tạm ngừng thao tác ghi trong cửa sổ nâng cấp. Không reset Sheet, không xóa tab cũ, không đổi ID sản xuất.
+2. Build source mới. Mở Apps Script gắn với đúng spreadsheet, thay **toàn bộ Code.gs** bằng `google-apps-script/Code.gs`. **Không dán thêm** các file `.gs` thành phần bên cạnh Code.gs vì sẽ trùng định nghĩa.
+3. Giữ GAS_SECRET/SPREADSHEET_ID/DRIVE_FOLDER_ID đang dùng. Chạy `setupStorvexV160()` trong Apps Script bằng tài khoản chủ sở hữu. Hàm sao chép nguyên spreadsheet trước khi nâng, chạy các migration nền còn thiếu theo đúng thứ tự, tạo security/partition schema và kiểm tra lại. Chạy lại không nhập trùng hoặc đổi tồn.
+4. File TXT migration gửi riêng chứa **nguyên Code.gs đã tổng hợp** và entry point migration. Chép toàn bộ TXT vào Code.gs cũng được; chọn chạy `runStorvexV160Migration`. Đây là Apps Script, không phải SQL. Chỉ chọn một cách chép, không dán hai bản cạnh nhau.
+5. Apps Script → Deploy → Manage deployments → Edit → New version. Giữ URL `/exec` nếu cập nhật deployment đang dùng; nếu tạo deployment mới, cập nhật GAS_URL tương ứng. Giữ quyền file/folder private.
+6. Deploy frontend/API mới qua repo Vercel hiện hành. Kiểm tra `/api/index?action=status`: version `1.6.0`, mode live, configured true.
+7. Cookie phiên cũ không tiếp tục dùng. Đăng nhập admin lần đầu bằng ADMIN_PASSWORD bootstrap, đổi mật khẩu tạm, tạo tài khoản/role/kho rồi kiểm tra cho phép/từ chối. Nếu đã có user ở checkpoint, dùng mật khẩu hiện có; env không reset user.
+8. Nếu bật yêu cầu MFA, đăng ký MFA cho tất cả tài khoản thường đang hoạt động trước; backend chặn bật chính sách khi còn tài khoản chưa đăng ký. Lưu các recovery code khi được hiển thị.
 
-1. Repo mới: `git init`, `git add .`, `git commit -m "Storvex V1.0.0"`, tạo repository private và push branch theo hướng dẫn GitHub. Repo đã có: clone/fetch trước, so sánh và tích hợp các thay đổi không thuộc ZIP, commit, `git pull --rebase` nếu báo fetch first; **không force push**.
-2. Vercel → Add New → Project → import repo, chọn đúng branch và root có `package.json`. Framework Other, Node.js 22.x, Build `npm run build`, Output `public`. Các thiết lập Output/Function có trong `vercel.json`.
-3. Vercel Settings → Environment Variables (Production):
+Trường hợp cài mới trên **spreadsheet trống**, cấu hình Script Properties rồi chạy `setupStorvex()` một lần để tạo baseline, sau đó `setupStorvexV160()`. Không chạy bước tạo baseline để đặt lại cấu hình một hệ thống đang vận hành.
 
-| Tên | Giá trị | Nơi dùng |
-| --- | --- | --- |
-| STORVEX_MODE | `live` | server |
-| GAS_URL | Web App `/exec` của Google Script đã update | server |
-| GAS_SECRET | giống Script Properties cũ | server |
-| SESSION_SECRET | 64 ký tự hex, khác GAS_SECRET | server |
-| ADMIN_PASSWORD | mật khẩu mạnh >=16 ký tự | server |
+## Sử dụng các phần mới
 
-Lệnh tạo mỗi secret (chạy riêng 2 lần): `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Không đặt secret vào repo hay frontend; `.env.example` chỉ có mẫu. Sau đổi env phải Redeploy. Kiểm tra `/api/index?action=status`: `mode:live`, `configured:true`. Đăng nhập, đối chiếu tồn từng SKU, tạo phiếu nháp 2 dòng rồi xác nhận, xuất vừa đủ, thử xuất vượt tồn, thử hủy phiếu và so lại thẻ kho. Sau này push lên branch Vercel đã kết nối sẽ tạo deploy mới. Nếu GAS báo Unauthorized, kiểm tra secret hai bên, URL `/exec`, deployment New version và quyền Web App. Nếu Vercel 502 sau khi lưu, kiểm tra phiếu trước khi lập mới, bấm thử lại mã cũ.
+- **Tài khoản & quyền:** tạo/sửa/khóa user, cấp role/kho, cấu hình nhóm/phòng ban, phân công chứng từ, quản lý phiên/thiết bị, xem lịch sử/audit. Lưu/Xác nhận ở bên phải, Hủy ở bên trái.
+- **Luồng duyệt:** chọn kho, ngưỡng tiền và cấp/người duyệt; mỗi cấp chọn một người hoặc tất cả. Với thao tác tự ghi kho, hệ thống tạo kế hoạch khi cần duyệt; người gửi thực hiện kế hoạch sau khi duyệt. Sửa nội dung, giá trị tính duyệt hoặc quy tắc làm yêu cầu cũ không còn hiệu lực.
+- **Mua/Bán/POS:** tạo đối tác/sản phẩm trước; chọn đúng kho/vị trí, nhập dòng hàng, giao nhận một phần hoặc toàn bộ, thanh toán/trả/hoàn. Tiền nhập là VND nguyên không âm; đơn vị thương mại là đơn vị cơ sở.
+- **Phân tích:** chọn loại báo cáo/ngày/kho, chọn cột/lọc/sort, lưu mẫu và dashboard. Excel/PDF xuất hết các trang cùng revision; nếu dữ liệu đổi giữa chừng, hệ thống yêu cầu chạy lại, không ghép các kỳ dữ liệu khác nhau.
+- **Ảnh sản phẩm:** lấy tệp ảnh được phép từ MediaV11, ưu tiên ảnh chính. Thiếu ảnh dùng icon mặc định. Danh sách chỉ render trang hiện tại; ảnh tải khi cần.
+- **Sao lưu:** vào Tài liệu & sao lưu → Sao lưu ngay. Bản V16 bao gồm các file thành phần và binary dưới thư mục private. Không tự đổi quyền chia sẻ các bản sao.
+- **Khôi phục đầy đủ:** chỉ super admin; xem preview, xác nhận trên revision hiện tại. Hệ thống tạo pre-backup, sao chép lại file và thu hồi session. Đăng nhập lại bằng tài khoản/mật khẩu thuộc bản được khôi phục.
 
-Google Script Web App: Execute as Me, access Anyone; spreadsheet và folder Drive luôn private. Không cung cấp link Script cho bên ngoài. Cần chính sách Workspace cho phép triển khai này. Có thể dùng demo độc lập bằng `STORVEX_MODE=demo`, không kết nối Sheet.
+## Rollback và phục hồi
 
-**Trạng thái bàn giao:** Source được build/test; chưa push GitHub, chưa deploy Vercel hay chạy migration trên Sheet thật vì chưa có repo/Sheet và quyền truy cập. Test thực tế trên trình duyệt và tải lớn cần Boss UAT. Gửi ZIP phiên bản này khi muốn phát triển bản tiếp theo.
+Không hạ source đơn lẻ sau khi đã ghi giao dịch. Lưu bản sao hiện tại, đối chiếu giao dịch phát sinh, khôi phục backup/source/deployment tương ứng trên môi trường kiểm thử trước. Giữ khóa và Script Properties đúng bộ dữ liệu.
 
-## V1.1.0 upgrade (partial / staging)
-Read [UPGRADE-V1.1.0.md](UPGRADE-V1.1.0.md) before deploying. The original V1.0 instructions above remain baseline reference.
+Restore đầy đủ cố gắng rollback cả metadata/security/snapshot nếu một bước lỗi. Nếu rollback cũng lỗi do quyền/quota, hệ thống để marker `RESTORE_IN_PROGRESS_V16` và chặn nghiệp vụ mới. Chủ sở hữu sửa nguyên nhân, chạy `recoverFullRestoreV160()` từ Apps Script để dùng pre-backup phục hồi; không xóa marker để tiếp tục ghi khi dữ liệu chưa được đối chiếu. Audit bảo mật được giữ, không xóa lịch sử đã ghi; phiên cũ không được khôi phục.
 
-## V1.2.0 — Barcode & QR Management
-Read [UPGRADE-V1.2.0.md](UPGRADE-V1.2.0.md) before deploying. Earlier V1.0/V1.1 sections are historical reference. See TEST-REPORT.md for current verified results.
+## GitHub và Vercel
 
-## V1.3.0 — Multi-Warehouse Management
-Read [UPGRADE-V1.3.0.md](UPGRADE-V1.3.0.md) for this release. Older sections are historical. See TEST-REPORT.md and ROADMAP.md.
+Repo mới:
+
+```bash
+git init
+git add .
+git commit -m "Storvex V1.6.0 User and Permission Management"
+git branch -M main
+git remote add origin <URL_REPOSITORY>
+git push -u origin main
+```
+
+Repo có source: clone/fetch trước, so sánh và tích hợp công việc cần giữ, commit rồi push; nếu `fetch first`, pull/rebase phù hợp trước. Không force push ghi đè lịch sử.
+
+Vercel: chọn đúng repo, branch và root có package.json; Build `npm run build`, Output `public`, Node22.x. Giữ các biến env hiện có, redeploy sau khi cập nhật Code.gs/env. Sau đó push lên branch đã kết nối để tự deploy. Lần bàn giao này **chưa push/deploy**, chưa thay đổi biến Vercel thật.
+
+## Kiểm thử và giới hạn xác minh
+
+- Kết quả cục bộ: xem TEST-REPORT-V1.6.0.md. Có test nghiệp vụ, auth API/GAS VM, snapshot >3M, tải state nhiều phần, rollback, 50 phiên giả lập, 100k audit và 1000 grant.
+- Browser E2E: `scripts/browser-security-smoke.mjs` chạy Chromium, có thể đặt `STORVEX_PLAYWRIGHT_MODULE` và `STORVEX_CHROMIUM` để dùng Playwright/Chrome được cài ở máy kiểm thử. Ví dụ khi đã có Playwright và Chrome: `STORVEX_CHROMIUM=/path/to/chrome node scripts/browser-security-smoke.mjs` (PowerShell dùng `$env:STORVEX_CHROMIUM=...`). Browser fixtures dùng backend VM, không phải Google Live.
+- **Google Sheets/Drive/Vercel thật chưa được thao tác hoặc UAT trong lần này.** Camera, máy quét phần cứng, flash và máy in cần kiểm tra trên thiết bị thật. Danh sách ở LIVE-UAT.md tách riêng, không ngăn bàn giao source.
+- Dự báo là Holt tuyến tính và tồn an toàn thống kê từ các ngày quan sát, không phải cam kết nhu cầu. FIFO aging là tuổi tồn theo lượng; định giá kho tiếp tục bình quân theo ledger. Giá vốn legacy chưa có dữ liệu được giữ “chưa xác định”, không dựng lại số thiếu.
+- Partition bỏ giới hạn 3M ở mã nguồn nhưng vẫn chịu quota/kích thước/lock/runtime của Google và hosting. Kiểm thử fixture không phải SLA 50 người dùng trên Google thật.
+
+## Khắc phục lỗi
+
+- AUTH/CSRF: đăng nhập lại/tải giao diện mới sau nâng cấp; không tắt kiểm tra phiên/CSRF.
+- CONFLICT: tải lại và đối chiếu, không ép ghi đè dữ liệu thiết bị khác.
+- APPROVAL_REQUIRED: theo dõi Phê duyệt, duyệt đủ cấp, gửi lại nếu dữ liệu/quy tắc đã đổi.
+- Kết quả ghi chưa rõ/502: giữ mã yêu cầu và thử lại cùng mã, không tạo phiếu mới.
+- Thiếu migration: kiểm tra Code.gs/deployment, chạy setupStorvexV160, không reset Sheet.
+- Camera không mở: dùng HTTPS và cho phép camera; có thể dùng mã/SKU hoặc USB HID.
+
+Phiên bản tiếp theo theo roadmap: **V1.7.0 — Automation & Notifications**. Chưa xây dựng bản đó. Khi nâng cấp tiếp, gửi ZIP V1.6.0 này để giữ đúng nền source.
