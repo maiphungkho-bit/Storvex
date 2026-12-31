@@ -1,16 +1,19 @@
 # Roadmap Storvex
 
-| Phiên bản | Mục tiêu/chức năng | Công việc kỹ thuật/dữ liệu | Điều kiện hoàn thành | Trạng thái/phụ thuộc |
-|---|---|---|---|---|
-| V1.0.0 | Core Inventory | State/ledger/Sheets | Luồng kho cơ bản | Kế thừa |
-| V1.1.0 | Documents & Backup | Media/Drive | Lưu và backup | Kế thừa |
-| V1.2.0 | Barcode & QR | Scanner/label/stocktake | Luồng quét | Kế thừa, thiết bị thật UAT riêng |
-| V1.3.0 | Multi-Warehouse | Warehouse/location/transfer | Không trộn tồn | Kế thừa |
-| V1.4.0 | Commercial | Mua/bán/POS/thu chi | Partial/COGS/credit | Kế thừa từ V1.6 đã sửa tồn đọng |
-| V1.5.0 | Analytics & Reports | As-of, builder, exports | Bộ báo cáo và UX | Kế thừa từ V1.6 |
-| V1.6.0 | User & Permission | Account/role/warehouse/MFA/workflow/full backup | Build/tests/source | Đã bàn giao; Live UAT riêng |
-| **V1.7.0** | **Automation & Notifications — 20 hạng mục** | Rules, schedules, queue, channels, expiry/FEFO, private reports, migration | Build/tests/browser và ZIP đầy đủ; giới hạn Live ghi riêng | **Đã xây dựng source; trạng thái kiểm thử trong TEST-REPORT-V1.7.0.md; chưa deploy/Google UAT** |
-| V1.7.1 | Delivery Diagnostics & Stabilization | Chẩn đoán kênh và phản hồi Live UAT | Boss chọn phạm vi trước khi code | **Đề xuất tiếp theo, chưa chốt/chưa xây dựng** |
-| V2.0.0 | Enterprise Inventory | Phạm vi doanh nghiệp chưa chốt | Thiết kế sau | Dự kiến |
+| Phiên bản | Mục tiêu | Công việc/chức năng | Điều kiện & trạng thái |
+|---|---|---|---|
+| V1.0.0 | Core Inventory | State/ledger/Sheets | Kế thừa |
+| V1.1.0 | Documents & Backup | Media/Drive | Kế thừa |
+| V1.2.0 | Barcode & QR | Scanner, label, stocktake | Kế thừa |
+| V1.3.0 | Multi-Warehouse | Warehouse/location/transfer | Kế thừa |
+| V1.4.0 | Commercial | Mua/bán/POS/thu chi | Kế thừa |
+| V1.5.0 | Analytics & Reports | As-of, builder, exports | Kế thừa |
+| V1.6.0 | User & Permission | Account/role/warehouse/MFA/workflow/full backup | Đã bàn giao source |
+| V1.7.0 | Automation & Notifications | Rules/schedules, queue/channels, expiry/FEFO, private reports | Đã bàn giao source; Google UAT riêng |
+| V1.7.1 | Delivery Diagnostics & Stabilization | Chẩn đoán, tối ưu và ổn định | Boss tạm hoãn bản riêng; phần thiết yếu tích hợp V1.8.0; UAT delivery thực tế chưa thực hiện |
+| **V1.8.0** | **Advanced Inventory Management** | **25 hạng mục, Standard/Advanced/Professional, vật lý lô/serial, ATP, QC, picking/packing/counting** | **Source xây dựng, kiểm thử theo TEST-REPORT-V1.8.0.md; Google UAT và production chưa thực hiện** |
+| V1.8.1 | Inventory Reliability & Workflow Polish | Đề xuất: xử lý phản hồi UAT, tối ưu snapshot/large data thực, scan/in thiết bị thật, UX và chẩn đoán lệch tồn | Đề xuất kế tiếp, chờ Boss chốt; không tự xây |
+| V1.9.0 | Integration & Import/Export | Đề xuất: import lô/serial theo template an toàn, tích hợp API/connector, đồng bộ đối tác và vận hành | Đề xuất, chưa chốt |
+| V2.0.0 | Enterprise Inventory | Phạm vi doanh nghiệp, dữ liệu mở rộng, hoạch định điều phối | Dự kiến, thiết kế sau |
 
-Không tự xây dựng phiên bản tiếp theo. Source mới giữ đúng nền ZIP V1.6.0; xuất bản và tích hợp tài khoản thật chỉ ghi đã làm khi có bằng chứng.
+V1.8.0 nâng trực tiếp từ V1.7.0. Không coi việc build ZIP là deploy hoặc kết nối Google thực thành công. V1.8.1 và V1.9.0 là đề xuất mới, chưa được Boss duyệt.

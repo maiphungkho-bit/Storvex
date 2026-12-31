@@ -18,7 +18,7 @@ export function createAutomation({ api, inventory, mode, notify }) {
   const sel = (n, t, x, v = "") => `<label>${e(t)}<select name="${n}">${opts(x, v)}</select></label>`;
   const checks = (n, t, x, v = []) => `<fieldset><legend>${e(t)}</legend><div class="auto-checks">${x.map((z) => `<label class="check"><input type="checkbox" name="${n}" value="${e(z.id)}" ${v.includes(z.id) ? "checked" : ""}>${e(z.name)}</label>`).join("")}</div></fieldset>`;
   const foot = () => `<footer class="dialog-footer">${b("Hủy", "cancel")}<button class="primary" type="submit">Lưu</button></footer>`;
-  const tabs = () => [["inbox", "Thông báo"], ["preferences", "Tùy chọn"], ["proposals", "Đề xuất nhập"], ["lots", "Lô & hạn dùng"], ["reports", "Báo cáo tự động"], ["jobs", "Tác vụ & lịch sử"], ...overview?.manager ? [["rules", "Quy tắc & lịch"], ["templates", "Mẫu thông báo"], ["settings", "Vận hành"]] : []];
+  const tabs = () => [["inbox", "Thông báo"], ["preferences", "Tùy chọn"], ["proposals", "Đề xuất nhập"], ["lots", "Lô & hạn dùng"], ["reports", "Báo cáo tự động"], ["jobs", "Tác vụ & lịch sử"], ...overview?.manager ? [["rules", "Quy tắc & lịch"], ["templates", "Mẫu thông báo"], ["settings", "Vận hành"], ["diagnostics","Chẩn đoán gửi"]] : []];
   function shell(body) {
     host.innerHTML = `<header class="welcome"><div><span class="eyebrow">STORVEX / AUTOMATION</span><h1>Tự động hóa & thông báo</h1></div>${b("Làm mới", "refresh")}</header><nav class="auto-tabs" aria-label="Tự động hóa">${tabs().map(([id, n]) => b(n, "tab", id, tab === id ? "primary" : "secondary")).join("")}</nav><p data-auto-status role="status" aria-live="polite"></p>${body}`;
   }
@@ -41,7 +41,7 @@ export function createAutomation({ api, inventory, mode, notify }) {
     requestId = null;
     const mine = ++generation;
     if (mode() !== "live") {
-      shell('<section class="panel pad"><h2>Tự động hóa chạy phía máy chủ</h2><p>Chế độ demo không gửi email, Push hoặc chạy lịch nền. Cấu hình Live và migration V1.7.0 để sử dụng. Mọi dữ liệu demo cũ được giữ.</p></section>');
+      shell('<section class="panel pad"><h2>Tự động hóa chạy phía máy chủ</h2><p>Chế độ demo không gửi email, Push hoặc chạy lịch nền. Cấu hình Live và migration V1.8.0 để sử dụng. Mọi dữ liệu demo cũ được giữ.</p></section>');
       return;
     }
     shell('<div class="empty">Đang tải…</div>');
@@ -62,7 +62,7 @@ export function createAutomation({ api, inventory, mode, notify }) {
         const r = await rpc("automation.jobs", { offset, limit: 50, status: filter.jobStatus || "" });
         rows = r.rows;
         next = r.nextOffset;
-        body = `<form data-auto-form="jobs-filter">${sel("jobStatus", "Trạng thái", [["", "Tất cả"], ...Object.entries(states)], filter.jobStatus)}<button class="primary">Lọc</button></form>${table([["kind", "Loại"], ["status", "Trạng thái"], ["attempts", "Lần chạy"], ["at", "Tạo lúc"], ["nextAt", "Lần kế"], ["completedAt", "Hoàn tất"], ["error", "Chi tiết"]], rows, (r2) => o.manager ? ["FAILED", "UNKNOWN", "PAUSED"].includes(r2.status) ? b("Thử lại", "job-retry", r2.id) : ["PENDING", "RETRY", "WAITING"].includes(r2.status) ? b("Tạm dừng", "job-pause", r2.id) + b("Hủy", "job-cancel", r2.id) : "" : "")}${pager()}`;
+        body = `<form data-auto-form="jobs-filter">${sel("jobStatus", "Trạng thái", [["", "Tất cả"], ...Object.entries(states)], filter.jobStatus)}<button class="primary">Lọc</button></form>${table([["kind", "Loại"], ["status", "Trạng thái"], ["attempts", "Lần chạy"], ["at", "Tạo lúc"], ["nextAt", "Lần kế"], ["completedAt", "Hoàn tất"], ["error", "Chi tiết"],["pushAccepted","Push được nhà cung cấp chấp nhận"],["pushExpired","Subscription hết hiệu lực"]], rows, (r2) => o.manager ? ["FAILED", "UNKNOWN", "PAUSED"].includes(r2.status) ? b("Thử lại", "job-retry", r2.id) : ["PENDING", "RETRY", "WAITING"].includes(r2.status) ? b("Tạm dừng", "job-pause", r2.id) + b("Hủy", "job-cancel", r2.id) : "" : "")}${pager()}`;
       } else if (tab === "proposals") {
         const r = await rpc("automation.proposals", { offset, limit: 50 });
         rows = r.rows;
@@ -85,6 +85,9 @@ export function createAutomation({ api, inventory, mode, notify }) {
         body = prefForm(o.preferences);
         const r = await rpc("automation.subscriptions");
         body += `<section class="panel pad"><h2>Thiết bị Push</h2><p>Chỉ đăng ký sau khi bấm nút và cấp quyền trình duyệt. Mobile/PWA tùy nền tảng hỗ trợ.</p>${b("Bật Push trên thiết bị này", "push-register")}${table([["device", "Thiết bị"], ["active", "Hoạt động"]], r.rows, (r2) => r2.active ? b("Thu hồi", "push-revoke", r2.id) : "")}</section>`;
+      } else if(tab==="diagnostics"){
+        const r=await rpc("automation.diagnostics");
+        body=`<section class="panel pad"><h2>Chẩn đoán kênh gửi</h2><p>Kiểm tra lúc ${e(r.checkedAt)} · trigger: ${e(r.trigger??"chưa xác minh")} · quota email còn: ${e(r.quota??"chưa xác minh")} · dispatcher: ${r.dispatcherConfigured?"có URL":"chưa cấu hình"}</p><p>Trạng thái UNKNOWN cần kiểm tra thủ công, không tự gửi lại. Cấu hình URL không đồng nghĩa kết nối thành công.</p>${table([["name","Kênh / trạng thái"],["count","Số tác vụ"]],Object.entries(r.channels).map(([name,count])=>({name,count})))}</section>`;
       } else if (tab === "settings") {
         const s = o.settings;
         body = `<form data-auto-form="settings" class="panel pad"><h2>Vận hành</h2><label class="check"><input type="checkbox" name="paused" ${s.paused ? "checked" : ""}>Tạm dừng bộ lập lịch</label>${sel("expiryPolicy", "Khi FEFO chọn lô hết hạn", [["warn", "Cảnh báo khi xuất"], ["block", "Chặn xuất"]], s.expiryPolicy)}<p>Scheduler: ${e(o.scheduler?.at || "Chưa chạy")}. Cần cài trigger trong Apps Script một lần; lịch sử dụng giờ Việt Nam.</p><p>Kênh: Email ${o.channels.email ? "có dịch vụ" : "chưa có"} · Dispatcher ${o.channels.dispatcher ? "đã cấu hình URL" : "chưa cấu hình URL"}.</p>${foot()}</form><section class="panel pad"><h3>Dọn dữ liệu</h3><p>Xóa tác vụ hoàn thành/hủy, thông báo đã đọc và tín hiệu đã đóng quá 90 ngày. Giữ audit bảo mật và tác vụ lỗi/chưa rõ.</p>${b("Xem xác nhận dọn dữ liệu", "cleanup")}</section>`;

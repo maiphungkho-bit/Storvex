@@ -20,7 +20,7 @@ f.c.snapshot_(f.ss, state, randomUUID());
 f.session({ id: "user-root", username: "admin", name: "Quản trị Storvex", passwordHash: await hashPassword("browser-test-password-123") });
 Object.assign(process.env, { STORVEX_MODE: "live", GAS_URL: "https://script.google.com/macros/s/test/exec", GAS_SECRET: "a".repeat(64), SESSION_SECRET: "b".repeat(64) });
 delete process.env.ADMIN_PASSWORD;
-f.c.setupStorvexV170();
+f.c.setupStorvexV170();f.c.setupStorvexV180();
 global.fetch = async (url2, options) => new Response(f.c.doPost({ postData: { contents: options.body } }));
 const root = resolve("public"), mime = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 const server = createServer(async (req, res) => {

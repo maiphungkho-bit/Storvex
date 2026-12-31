@@ -23,11 +23,13 @@ export async function dispatchAutomation(rpc, { send = webpush.sendNotification.
         const { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey, VAPID_SUBJECT: subject } = process.env;
         if (!publicKey || !privateKey || !subject) throw Error("Chưa cấu hình VAPID");
         payload.expiredSubscriptions = [];
+        payload.accepted=0;
         for (const sub of job.subscriptions) {
           if (!/^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.push\.apple\.com|web\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)\//.test(sub.subscription.endpoint)) throw Error("Endpoint không hợp lệ");
           beganSend = true;
           try {
             await send(sub.subscription, JSON.stringify(job.message), { TTL: 3600, timeout: 1e4, topic: digest(job.id).slice(0, 32), vapidDetails: { subject, publicKey, privateKey } });
+            payload.accepted++;
           } catch (e) {
             if ([404, 410].includes(e.statusCode)) payload.expiredSubscriptions.push(sub.id);
             else throw e;
@@ -35,7 +37,7 @@ export async function dispatchAutomation(rpc, { send = webpush.sendNotification.
         }
       }
     } catch (e) {
-      payload = { id: job.id, lease: job.lease, error: String(e.message || e).slice(0, 160), uncertain: beganSend };
+      payload = { id: job.id, lease: job.lease, error: beganSend ? "Push provider error / kết quả gửi chưa xác định" : String(e.message || e).slice(0, 160), uncertain: beganSend };
     }
     await rpc("internal.automation.complete", payload);
     result.push({ id: job.id, ok: !payload.error });

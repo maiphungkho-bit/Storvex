@@ -1,4 +1,4 @@
-const CACHE = "storvex-shell-1.7.0";
+const CACHE = "storvex-shell-1.8.0";
 const ASSETS = ["/", "/styles.css", "/bundle.js", "/storage.js", "/security-transport.js", "/commercial-core.js", "/analytics-core.js", "/navigation-v15.js", "/icon.svg", "/icon-192.png", "/icon-512.png", "/manifest.webmanifest"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS))));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith("storvex-shell-") && k !== CACHE).map((k) => caches.delete(k))))));

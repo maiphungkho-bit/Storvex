@@ -26,6 +26,14 @@ function autoCommand_(ss, d, req, ctx) {
     secAudit_(ss, req, u, old2, value);
     return { ok: true, value };
   }
+  if(cmd==="automation.diagnostics"){
+    admin();
+    var jobs=autoRows_(ss,"auJobs"), counts={}, channels={};
+    jobs.forEach(j=>{counts[j.status]=(counts[j.status]||0)+1;var k=j.kind+":"+j.status;channels[k]=(channels[k]||0)+1;});
+    var quota=null,trigger=null;try{quota=MailApp.getRemainingDailyQuota();}catch(ignore){}
+    try{trigger=ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==="runStorvexAutomation").length;}catch(ignore){}
+    return {ok:true,counts,channels,quota,trigger,scheduler:autoGet_(ss,"auState","scheduler"),dispatcherConfigured:!!PropertiesService.getScriptProperties().getProperty("AUTOMATION_DISPATCH_URL"),unknown:jobs.filter(j=>j.status==="UNKNOWN").map(j=>({id:j.id,kind:j.kind,at:j.at})),checkedAt:now};
+  }
   if (cmd === "automation.overview") return { ok: true, manager, settings: manager ? autoGet_(ss, "auState", "settings") : null, scheduler: manager ? autoGet_(ss, "auState", "scheduler") : null, users: manager ? s.users.filter(function(x) {
     return x.active !== false;
   }).map(P.publicUser) : [], roles: manager ? s.roles.map(function(x) {
@@ -156,7 +164,7 @@ function autoCommand_(ss, d, req, ctx) {
     }).sort(function(x, y) {
       return y.at.localeCompare(x.at);
     }).map(function(j2) {
-      return { id: j2.id, kind: j2.kind, status: j2.status, at: j2.at, userId: j2.userId, ruleId: j2.ruleId, attempts: j2.attempts, nextAt: j2.nextAt, completedAt: j2.completedAt || "", startedAt: j2.startedAt || "", error: j2.error || "", priority: j2.priority };
+      return { id: j2.id, kind: j2.kind, status: j2.status, at: j2.at, userId: j2.userId, ruleId: j2.ruleId, attempts: j2.attempts, nextAt: j2.nextAt, completedAt: j2.completedAt || "", startedAt: j2.startedAt || "", error: j2.error || "", pushAccepted:j2.pushAccepted??null, pushExpired:j2.pushExpired??null, priority: j2.priority };
     });
     return page(rs.filter(function(j2) {
       return !a.status || j2.status === a.status;
@@ -166,8 +174,8 @@ function autoCommand_(ss, d, req, ctx) {
     admin();
     var j = autoGet_(ss, "auJobs", a.id);
     if (!j) throw Error("Không có tác vụ");
-    if (["RUNNING", "SENDING"].includes(j.status) && Date.parse(j.leaseUntil) > Date.now()) throw Error("Tác vụ đang thực thi, không được thay đổi");
-    if (a.control === "cancel") j.status = "CANCELLED";
+    if (["RUNNING", "SENDING", "DISPATCHING"].includes(j.status) && Date.parse(j.leaseUntil) > Date.now()) throw Error("Tác vụ đang thực thi, không được thay đổi");
+    if (a.control === "cancel" && ["PENDING","RETRY","WAITING","PAUSED","FAILED"].includes(j.status)) j.status = "CANCELLED";
     else if (a.control === "pause" && ["PENDING", "RETRY", "WAITING"].includes(j.status)) j.status = "PAUSED";
     else if (a.control === "retry" && ["FAILED", "PAUSED", "UNKNOWN"].includes(j.status)) {
       if (j.status === "UNKNOWN" && a.confirm !== "RESEND") throw Error("Cần xác nhận RESEND sau khi kiểm tra kết quả gửi");
@@ -274,7 +282,7 @@ function autoCommand_(ss, d, req, ctx) {
     var l = d.ledger.find(function(x) {
       return x.id === a.ledgerId && x.quantity > 0;
     });
-    if (!l || !P.warehouse(u, WHS_(l))) throw Error("Không có quyền ledger");
+    if (!l || !P.can(u,s,"inventory","manage",null,WHS_(l))) throw Error("Không có quyền ledger");
     var index = d.ledger.indexOf(l);
     if (d.ledger.slice(index + 1).some(function(x) {
       return x.productId === l.productId && WHS_(x) === WHS_(l) && StorvexWarehouse.locid(x) === StorvexWarehouse.locid(l) && x.quantity < 0;
@@ -285,6 +293,12 @@ function autoCommand_(ss, d, req, ctx) {
       return t.ledgerId !== l.id;
     });
     next.inventoryLotTags.push({ ledgerId: l.id, lotCode: String(a.lotCode), expiry: a.expiry });
+    if(next.advanced){
+      var buckets=next.advanced.stock.filter(b=>b.originId===l.id);
+      if(!buckets.length||buckets.some(b=>b.serial||b.lotCode&&(b.lotCode!==String(a.lotCode)||b.expiry!==a.expiry)))throw Error("Lô đã được phân loại; sử dụng Kho nâng cao, không sửa hồi tố.");
+      buckets.forEach(b=>{b.lotCode=String(a.lotCode);b.expiry=a.expiry;});
+      next.advanced.events.push({id:req.requestId,kind:"TAG",warehouseId:WHS_(l),locationId:StorvexWarehouse.locid(l),productId:l.productId,at:now,pieces:JSON.parse(JSON.stringify(buckets))});
+    }
     next.revision++;
     next.audit.push({ id: req.requestId, at: now, actor: u.id, action: "LOT_TAG", target: l.productId, summary: "Gắn lô/hạn dùng", fingerprint: autoId_(a) });
     snapshot_(ss, next, req.requestId);
@@ -335,6 +349,7 @@ function autoDispatch_(ss, d, req) {
         var pref = autoPref_(ss, j.userId);
         if (!pref.channels[v.rule.type].push || !v.rule.channels.push || StorvexAutomation.quiet(pref, autoNow_())) {
           j.status = "RETRY";
+          j.attempts=Math.max(0,j.attempts-1);
           j.nextAt = new Date(now + 36e5).toISOString();
           autoPut_(ss, "auJobs", j);
           return { ok: true, job: null };
@@ -388,7 +403,7 @@ function autoDispatch_(ss, d, req) {
     }
     if (j.kind === "report") {
       if (!StorvexSecurity.can(v.ctx.user, v.ctx.state, "export", "read")) throw Error("Quyền xuất bị thu hồi");
-      if (a.revision !== d.revision) throw Error("CONFLICT: Dữ liệu đổi khi tạo báo cáo");
+      if (a.revision !== d.revision) {j.status="WAITING";j.nextAt=autoNow_();j.error="CONFLICT: Dữ liệu đổi khi tạo báo cáo; dựng lại";autoPut_(ss,"auJobs",j);return {ok:true,requeued:true};}
       if (!/^[A-Za-z0-9+/=]+$/.test(a.base64 || "") || a.base64.length > 22e5) throw Error("File không hợp lệ hoặc quá lớn");
       var bytes = Utilities.base64Decode(a.base64), isPdf = v.rule.report.format === "pdf";
       if (isPdf ? String.fromCharCode.apply(null, bytes.slice(0, 5)) !== "%PDF-" : bytes[0] !== 80 || bytes[1] !== 75) throw Error("Sai định dạng file");
@@ -413,6 +428,7 @@ function autoDispatch_(ss, d, req) {
         autoPut_(ss, "auSubscriptions", x);
       }
     });
+    if(j.kind==="push"){j.pushAccepted=Math.max(0,Number(a.accepted)||0);j.pushExpired=(a.expiredSubscriptions||[]).length;}
     j.status = "DONE";
     j.completedAt = autoNow_();
     j.error = "";

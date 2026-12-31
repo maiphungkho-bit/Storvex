@@ -147,9 +147,8 @@ function doPost(e) {
         req.approvalOperationId = plan.id;
         req.requestId = plan.id;
       }
+      if(req.command.indexOf("advanced.")===0&&(!d.advanced||props.getProperty("INVENTORY_SCHEMA_V18")!=="18"))throw Error("Chạy setupStorvexV180 trước khi sử dụng kho nâng cao.");
       P.authorize(d, ctx.user, ctx.state, req.command, req.data || {});
-      operationGate_(ss, d, req, ctx);
-      secCheckAux_(ss, d, req, ctx);
       req.actor = ctx.user.id;
       function output(result2, next) {
         return json_(stateTransport_(ss, req, ctx, secProjectAux_(ss, next || d, req, ctx, result2)));
@@ -166,6 +165,8 @@ function doPost(e) {
         secAudit_(ss, req, ctx.user, null, { revision: d.revision, recovered: true });
         return output({ ok: true, data: d, duplicate: true });
       }
+      operationGate_(ss, d, req, ctx);
+      secCheckAux_(ss, d, req, ctx);
       var target = (req.data || {}).value || req.data || {}, before = d.documents.find(function(x) {
         return x.id === target.id;
       }) || (d.transfers || []).find(function(x) {

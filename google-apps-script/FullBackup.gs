@@ -3,7 +3,8 @@ function fullBackup_(ss, d, type, requestId) {
     return x.id === requestId;
   });
   if (existing) return existing;
-  var folder = storagePath_("Backups/" + type).createFolder("Storvex-v160-" + requestId), manifest = { format: 16, version: "1.6.0", at: (/* @__PURE__ */ new Date()).toISOString(), revision: d.revision, data: {}, tables: {}, security: {}, binaries: {} };
+  var release=d.advanced?.schema===18?"1.8.0":"1.6.0", label=d.advanced?.schema===18?"Storvex-v180-":"Storvex-v160-";
+  var folder = storagePath_("Backups/" + type).createFolder(label + requestId), manifest = { format: 16, version: release, at: (/* @__PURE__ */ new Date()).toISOString(), revision: d.revision, data: {}, tables: {}, security: {}, binaries: {} };
   function save(section, key, value) {
     var text = JSON.stringify(value), f = folder.createFile(section + "-" + key + ".json", text, MimeType.PLAIN_TEXT);
     manifest[section][key] = { fileId: f.getId(), hash: storageHash_(text) };
@@ -39,7 +40,7 @@ function fullBackup_(ss, d, type, requestId) {
     var copy = file2.makeCopy(file2.getName(), folder);
     manifest.binaries[id] = { fileId: copy.getId(), name: copy.getName(), size: copy.getSize() };
   });
-  var raw = JSON.stringify(manifest), file = folder.createFile("manifest.json", JSON.stringify({ payload: raw, checksum: storageHash_(raw) }), MimeType.PLAIN_TEXT), record = { id: requestId, fileId: file.getId(), name: "Storvex-v160-" + type + "-" + manifest.at + ".json", at: manifest.at, type, size: file.getSize(), revision: d.revision, format: 16, folderId: folder.getId(), files: Object.keys(manifest.binaries).length };
+  var raw = JSON.stringify(manifest), file = folder.createFile("manifest.json", JSON.stringify({ payload: raw, checksum: storageHash_(raw) }), MimeType.PLAIN_TEXT), record = { id: requestId, fileId: file.getId(), name: label + type + "-" + manifest.at + ".json", at: manifest.at, type, size: file.getSize(), revision: d.revision, format: 16, folderId: folder.getId(), files: Object.keys(manifest.binaries).length };
   storageAppend_(ss, "BackupV11", record);
   return record;
 }

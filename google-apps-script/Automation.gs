@@ -234,7 +234,7 @@ function autoPerform_(ss, d, j) {
 }
 function autoProcess_(ss, d, max) {
   var now = Date.now(), jobs = autoRows_(ss, "auJobs").filter(function(j) {
-    return ["PENDING", "RETRY", "RUNNING", "SENDING"].includes(j.status) && Date.parse(j.nextAt) <= now;
+    return ["PENDING", "RETRY", "RUNNING", "SENDING"].includes(j.status) && Date.parse(j.nextAt) <= now && (!["RUNNING","SENDING"].includes(j.status)||Date.parse(j.leaseUntil)<=now);
   }).sort(function(a, b) {
     return b.priority - a.priority || a.at.localeCompare(b.at);
   }).slice(0, max || 8), done = 0;
@@ -259,6 +259,7 @@ function autoProcess_(ss, d, max) {
     } catch (e) {
       j.error = String(e.message || e).slice(0, 250);
       var permanent = /^(PERMISSION|PERMANENT|STALE):/.test(j.error);
+      if(/^(QUOTA|DEFER):/.test(j.error))j.attempts=Math.max(0,j.attempts-1);
       j.status = j.error.indexOf("UNKNOWN:") === 0 ? "UNKNOWN" : permanent ? "CANCELLED" : j.attempts >= 5 ? "FAILED" : "RETRY";
       j.nextAt = new Date(Date.now() + (/^(QUOTA|DEFER):/.test(j.error) ? 36e5 : Math.min(36e5, 3e4 * Math.pow(2, j.attempts)))).toISOString();
     }

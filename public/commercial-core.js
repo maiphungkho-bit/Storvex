@@ -61,7 +61,7 @@
         const q = C.qty(x.quantity);
         if (q > l.quantity - l.fulfilled) fail("Vượt số lượng đặt");
         const freight = o.kind === "PURCHASE" ? q === l.quantity - l.fulfilled ? (l.freightTotal || 0) - (l.freightRecognized || 0) : Math.floor((l.freightTotal || 0) * q / l.quantity) : 0;
-        return { ...l, quantity: q, totalCost: o.kind === "PURCHASE" ? money(q * l.price + freight) : void 0, freight };
+        return { ...l, locationId: ctx.advancedWorkflow && x.locationId ? x.locationId : l.locationId, quantity: q, totalCost: o.kind === "PURCHASE" ? money(q * l.price + freight) : void 0, freight };
       });
       const m = movement(o, ls, o.kind === "SALE" ? "OUT" : "IN"), frozen = [];
       for (const x of ls) {
@@ -182,7 +182,7 @@
         need = 0;
       }
       if (need) fail("Thiếu dữ liệu giá vốn gốc");
-      const amount = money(q * l.price), m = movement(result, [{ ...l, quantity: q, totalCost: cost, price: Math.floor(cost / q) }], result.kind === "SALE" ? "IN" : "OUT");
+      const amount = money(q * l.price), m = movement(result, [{ ...l, locationId:ctx.advancedWorkflow&&a.locationId?a.locationId:l.locationId, quantity: q, totalCost: cost, price: Math.floor(cost / q) }], result.kind === "SALE" ? "IN" : "OUT");
       l.returned += q;
       l.returnCost += cost;
       result.credited += amount;

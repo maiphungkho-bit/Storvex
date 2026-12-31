@@ -1,19 +1,18 @@
-# Google/thiết bị Live UAT — V1.7.0
+# UAT V1.8.0 — Google Sheets / Drive / thiết bị thật (chưa thực hiện)
 
-**Chưa thực hiện trên hệ thống thật trong lần bàn giao.** Mục này độc lập trạng thái hoàn thiện source/build/local, không chặn bàn giao ZIP.
+Không dùng môi trường production khi test đầu tiên. Sao chép Sheet và Drive vào sandbox riêng, dùng tài khoản Google và deployment test riêng; không thay ID production. Giữ log, ảnh, dữ liệu trước/sau, thời điểm và người test. Không ghép trạng thái này với fixture local.
 
-| Nhóm | Cần xác minh trên môi trường thật |
-|---|---|
-| Nâng cấp | Backup Sheet/Drive; setupStorvexV170 chạy lại an toàn, giữ ID/tồn/user; quyền tài khoản chủ |
-| Triển khai | GAS new version, Vercel Node22/env, API status và đăng nhập |
-| Trigger | Cài một trigger, cấp Sheets/Drive/MailApp/UrlFetch, chạy khi đóng app, log/quota/timing |
-| Thông báo | Cảnh báo đúng kho/người, badge/chưa đọc, đổi quyền trước khi gửi, deep link sau login |
-| Email | Gửi đúng địa chỉ, HTML/link, hạn mức, quiet hours, lỗi và UNKNOWN |
-| Push | HTTPS/VAPID/secret, đăng ký trên trình duyệt thực, PWA/iOS, đóng app, unsubscribe/reassign/410 |
-| Báo cáo | Excel/PDF Unicode private trên Drive, tải theo owner/quyền, deployment có font |
-| Nghiệp vụ | Định mức/đề xuất, lô/FEFO so thao tác kho thật, công nợ trả đủ, luồng duyệt nhiều cấp |
-| Tải | Latency/50 phiên thực/quota Sheets/Drive, queue lớn, trigger chồng, interrupted sends |
-| Backup/restore | Full backup config/binary, queue không replay, scheduler pause/rules tắt, restore rollback |
-| Thiết bị cũ | Camera/flash/HID/barcode/máy in, PC/mobile sáng/tối và offline |
+| Mục | Các bước thực tế | Kỳ vọng |
+|---|---|---|
+| Backup & migration | Backup app + copy Sheet/Drive; dán Code.gs; chạy setupStorvexV180; chạy lại | Backup trước snapshot, preserve ledger/docs/products/users; mode Standard; không trùng snapshot/lô. |
+| Quyền Google | Kiểm execution log, Script Properties, owner, Web App /exec, HMAC server, đăng nhập cũ | Không công khai dữ liệu; URL đúng; session/role giữ nguyên; truy cập kho đúng. |
+| Sheet partition | Đối soát trước/sau từng kho/vị trí, test 1 lô + 1 serial, ghi trong sandbox; tải lại tab/app | Ledger, lot/serial, reservation, transfer khớp, snapshot COMMITTED; không trùng khi retry. |
+| Quy trình Professional | Tạo PO/SO; QC/putaway đủ/một phần, pick/pack/ship; duyệt bằng người khác | Tồn/công nợ chỉ tăng/giảm khi ghi sổ; ngăn bypass phê duyệt. |
+| Trả / kiểm kê / chuyển | Nhận từng phần, return/loss, đếm mù, count stale, serial trùng, giữ hết hạn | Không âm tồn, không double count, giữ serial/lot; audit có đầy đủ. |
+| Drive | Tạo backup/media/Excel/PDF, checksum, preview/restore trong sandbox | File thật truy cập theo quyền; restore v18 bảo toàn advanced và ledger; revoke session như trước. |
+| Tải lớn | Số lượng thật, thời gian migration/ghi/đọc, Sheets quota, snapshot parts, tải nhiều người | Đo thực tế, không suy diễn benchmark fixture thành SLA. Nếu chạm quota, chưa triển khai production. |
+| Camera / HID / in | PC + Android/iOS hoặc PWA qua HTTPS; quét QR bin, mã hàng/serial, in nhãn vị trí/kiện | Máy thật đọc mã và vị trí khớp; từ chối sai mã; layout giấy đúng máy in. |
+| Gmail / Push | Trigger sandbox, 1 recipient test, quota/quiet hours, VAPID, dispatcher, 404/410, unknown | Không gửi trùng; đo nhà cung cấp chấp nhận và xác minh thiết bị thực; không tự resend UNKNOWN. |
+| Rollback | Test hạ về backup sandbox trước V18 khi chưa có giao dịch mới; khôi phục V18 sau giao dịch | Đối soát và giữ các bản backup; không hạ code đơn lẻ. |
 
-Các ca Node/GAS VM/Chromium trong test report không được coi là đã đạt các mục Live này. Không cần cung cấp secret trong chat; cấu hình chúng tại Google/Vercel của Boss.
+**Trạng thái toàn bảng: Chưa chạy môi trường Google/thiết bị thực.** Build, regression, Chromium thật với backend Node + Apps Script VM là bằng chứng trong TEST-REPORT-V1.8.0.md. Chỉ đưa production sau UAT và quyết định Boss.

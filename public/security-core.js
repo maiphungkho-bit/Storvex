@@ -185,7 +185,7 @@
     }
     if (!can(u, s, cmd === "document.save" && v.kind === "OUT" || cmd === "commercial.pos" || cmd === "commercial.order" && v.kind === "SALE" ? "salePrice" : "cost", "read", r.record, r.wh) && ["master.save", "document.save", "commercial.order", "commercial.pos", "commercial.price", "commercial.partner", "import.master"].includes(cmd)) {
       const sensitive = JSON.stringify(a);
-      if (/"(?:price|salePrice|unitPrice|cost|creditLimit|bank)"\s*:/.test(sensitive)) throw Error("Không có quyền ghi thông tin giá; cần người có quyền giá thực hiện.");
+      if (/"(?:price|salePrice|unitPrice|totalCost|unitCost|cost|creditLimit|bank)"\s*:/.test(sensitive)) throw Error("Không có quyền ghi thông tin giá; cần người có quyền giá thực hiện.");
     }
     return r;
   }

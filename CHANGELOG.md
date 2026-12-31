@@ -1,3 +1,14 @@
+# Changelog
+
+## V1.8.0 — Advanced Inventory Management (31/12/2026)
+- Tích hợp 25 hạng mục và ba chế độ theo từng kho; default Standard.
+- Khởi tạo mô hình physical allocation cùng snapshot ledger, lưu origin/lot/serial/status/transfer/reservation/task/event; không đổi ledger đã ghi và giá vốn bình quân.
+- Thêm workspace Kho nâng cao: ATP, map/QR, capacity/putaway, quy cách, lot/serial, trace, reservation, Professional PO/QC/putaway/pick/pack/count, trả hàng cụ thể, analytics & đối soát.
+- Command mới qua allowlist, quyền theo kho, kế hoạch duyệt và request fingerprint. Các command ghi sổ tái sử dụng phiếu/chuyển kho/đơn hàng cũ; không bỏ qua validation.
+- Fix thiết yếu V1.7.1: diagnostics, bảo vệ dispatch lease/DONE, hoãn quota/quiet không hao retry, report stale requeue, loại bớt tính lại đề xuất, bảo vệ totalCost/unitCost và binding lô; idempotency trước operation gate.
+- Migration backup-first, idempotent; không đổi env, không reset. ZIP và TXT có Code.gs build từ cùng source. Google UAT/thiết bị thật và deployment ghi riêng.
+- Bổ sung test core/GAS/permissions/approval/backup/performance và Chromium PC/mobile sáng tối.
+
 # Storvex V1.7.0 — Automation & Notifications
 
 - Thêm module Automation Core/GAS/UI và Node dispatcher, notification center, rules/schedules, cảnh báo tồn/lô/chậm luân chuyển/công nợ/phê duyệt, đề xuất nhập, kênh Email/Push, báo cáo tự động và job history.
@@ -10,7 +21,6 @@
 
 ---
 
-# Changelog
 
 ## V1.6.0 — User & Permission Management
 - Hoàn thiện 25 nhóm quản lý tài khoản/quyền/bảo mật, approval/delegation/profile/preferences và UI PC/mobile.

@@ -66,18 +66,24 @@
     });
     return !rs.length || (logic === "OR" ? rs.some(Boolean) : rs.every(Boolean));
   }
-  function reorder(d, pid, wh, target) {
-    const physical = [...W.balances(d).values()].filter((x) => x.productId === pid && x.warehouseId === wh).reduce((n, x) => n + x.qty, 0), pending = (d.commercialOrders || []).filter((o) => o.warehouseId === wh && o.status !== "CANCELLED");
-    let incoming = 0, reserved = 0;
-    for (const o of pending) for (const l of o.lines) if (l.productId === pid) {
-      const n = Math.max(0, l.quantity - l.fulfilled);
-      if (o.kind === "PURCHASE") incoming += n;
-      else reserved += n;
+  function reorderIndex(d){
+    const map=new Map(),get=(w,p)=>{const k=w+"|"+p;if(!map.has(k))map.set(k,{physical:0,incoming:0,reserved:0});return map.get(k);};
+    for(const b of W.balances(d).values())get(b.warehouseId,b.productId).physical+=b.qty;
+    for(const o of d.commercialOrders||[])if(o.status!=="CANCELLED")for(const l of o.lines){const b=get(o.warehouseId,l.productId),n=Math.max(0,l.quantity-l.fulfilled);if(o.kind==="PURCHASE")b.incoming+=n;else b.reserved+=n;}
+    const advanced=d.advanced?.schema===18&&globalThis.StorvexAdvanced?globalThis.StorvexAdvanced.atpIndex(d):null;
+    return {get,advanced};
+  }
+  function reorder(d, pid, wh, target, index=reorderIndex(d)) {
+    const {physical,incoming,reserved}=index.get(wh,pid);
+    if(index.advanced&&globalThis.StorvexAdvanced.config(d,wh).mode!=="Standard"){
+      const b=index.advanced.get(wh,pid);
+      return {physical,incoming:b.incoming+b.inTransit,reserved:b.reserved+b.unreservedDemand,projected:b.projected,reorder:Math.max(0,target-b.projected)};
     }
-    const projected = physical + incoming - reserved;
-    return { physical, incoming, reserved, projected, reorder: Math.max(0, target - projected) };
+    const projected=physical+incoming-reserved;
+    return {physical,incoming,reserved,projected,reorder:Math.max(0,target-projected)};
   }
   function lotBalances(d) {
+    if(d.advanced?.schema===18)return d.advanced.stock.map(b=>({...b,ledgerId:b.originId}));
     const meta = new Map((d.inventoryLotTags || []).map((x) => [x.ledgerId, x])), bins = /* @__PURE__ */ new Map(), transit = /* @__PURE__ */ new Map(), removedByDoc = /* @__PURE__ */ new Map();
     for (const l of d.ledger || []) {
       const wh = W.whid(l), key = wh + ":" + l.productId;
@@ -120,15 +126,16 @@
   }
   function candidates(d, r, now, extra = {}) {
     const day = date(now), out = [], whs = (d.warehouses || []).filter((w) => w.active !== false && (!r.warehouseId || w.id === r.warehouseId));
+    const reorderBalances=r.type==="inventory"?reorderIndex(d):null;
     if (r.type === "inventory") for (const w of whs) for (const p of d.products.filter((p2) => p2.active !== false)) {
-      const lim = (d.warehouseLimits || []).find((x) => x.productId === p.id && x.warehouseId === w.id) || p, b = reorder(d, p.id, w.id, r.options.target), min = lim.min ?? r.options.min, max = lim.max ?? null;
+      const lim = (d.warehouseLimits || []).find((x) => x.productId === p.id && x.warehouseId === w.id) || p, b = reorder(d, p.id, w.id, r.options.target,reorderBalances), min = lim.min ?? r.options.min, max = lim.max ?? null;
       const status = b.physical === 0 ? "OUT" : b.physical < min ? "LOW" : max != null && max > 0 && b.physical > max ? "HIGH" : b.projected <= min ? "COMMITTED_LOW" : b.physical <= min + r.options.near ? "NEAR" : "OK";
       out.push({ key: p.id + ":" + w.id, productId: p.id, warehouseId: w.id, quantity: b.physical, min, max, ...b, status, title: p.name + " · " + w.name, text: "Tồn " + b.physical + "; dự kiến " + b.projected + "; ngưỡng " + min });
     }
     if (r.type === "expiry") for (const x of lotBalances(d)) {
       if (r.warehouseId && x.warehouseId !== r.warehouseId || !x.expiry) continue;
       const days = Math.round((Date.parse(x.expiry) - Date.parse(day)) / 864e5);
-      if (days <= r.options.days) out.push({ ...x, key: x.ledgerId + ":" + x.warehouseId, days, status: days < 0 ? "EXPIRED" : "EXPIRING", title: "Lô " + x.lotCode + " · " + (d.products.find((p) => p.id === x.productId)?.name || x.productId), text: "Hạn " + x.expiry + " · còn " + x.quantity });
+      if (days <= r.options.days) out.push({ ...x, key: x.id + ":" + x.warehouseId + ":" + x.locationId, days, status: days < 0 ? "EXPIRED" : "EXPIRING", title: "Lô " + x.lotCode + " · " + (d.products.find((p) => p.id === x.productId)?.name || x.productId), text: "Hạn " + x.expiry + " · còn " + x.quantity });
     }
     if (r.type === "slow") for (const x of A.fifo(d, day, r.warehouseId || "")) {
       const last = d.ledger.filter((l) => l.quantity < 0 && l.productId === x.productId && W.whid(l) === x.warehouseId).map((l) => date(l.createdAt || l.at)).sort().at(-1) || x.receivedDate;
@@ -171,7 +178,7 @@
 (function(g) {
   const C = g.StorvexCore, W = g.StorvexWarehouse, A = g.StorvexAutomation, old = C.action;
   C.action = function(source, cmd, input, ctx = {}) {
-    const ret = old(source, cmd, input, ctx), added = ret.data.ledger.slice(source.ledger.length), warnings = [];
+    const ret = old(source, cmd, input, ctx); if(source.advanced?.schema===18)return ret; const added = ret.data.ledger.slice(source.ledger.length), warnings = [];
     if (!["document.post", "commercial.pos", "commercial.fulfill", "warehouse.transfer.dispatch"].includes(cmd)) return ret;
     for (const l of added.filter((x) => x.quantity < 0)) {
       const before = { ...ret.data, ledger: ret.data.ledger.slice(0, ret.data.ledger.indexOf(l)) };

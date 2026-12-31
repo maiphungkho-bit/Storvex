@@ -1,0 +1,32 @@
+{
+  "passed": true,
+  "browser": "153.0.8010.0",
+  "results": [
+    {
+      "name": "desktop",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "passed": true,
+      "themes": [
+        "light",
+        "dark"
+      ]
+    },
+    {
+      "name": "mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "passed": true,
+      "themes": [
+        "light",
+        "dark"
+      ]
+    }
+  ],
+  "errors": [],
+  "scope": "Real Chromium; signed Node API + Apps Script VM fixture, not live Google"
+}
