@@ -20,6 +20,7 @@ function secAuditIndexed_(ss, req, user, before, after, status) {
   if (prior && (prior.fingerprint !== fingerprint || prior.actor !== (user ? user.id : "anonymous") || prior.command !== req.command)) throw Error("Mã yêu cầu đã dùng với dữ liệu khác.");
   var event = { id: requestId + ":" + state + ":" + Utilities.getUuid(), requestId, at: (/* @__PURE__ */ new Date()).toISOString(), actor: user ? user.id : "anonymous", command: req.command, target: (req.data || {}).id || "", status: state, before: secSafe_(before || null), after: secSafe_(after || null), ip: req.clientIp || "", device: String(req.device || "").slice(0, 200) };
   secWrite_(ss, "audit", event);
+  if(typeof autoSecurityEvent_==="function"&&state==="APPLIED")autoSecurityEvent_(ss,event);
   secRequestWrite_(ss, { id: requestId, fingerprint, actor: event.actor, command: req.command, status: state, at: event.at });
   return event;
 }

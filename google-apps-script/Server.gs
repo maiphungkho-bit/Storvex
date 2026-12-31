@@ -118,7 +118,9 @@ function doPost(e) {
       if (req.command.indexOf("auth.") === 0) return json_(secAuth_(ss, req));
       var pendingRestore = props.getProperty("RESTORE_IN_PROGRESS_V16");
       if (pendingRestore) throw Error("Hệ thống đang khóa để khôi phục: " + pendingRestore);
+      if(req.command.indexOf("internal.automation.")===0)return json_(autoDispatch_(ss,latest_(ss).data,req));
       var ctx = secSession_(ss, req, false), current = latest_(ss), d = current.data, P = StorvexSecurity;
+      if (/^(automation\.|notifications\.)/.test(req.command)) return json_(autoCommand_(ss,d,req,ctx));
       if (/^(security\.|profile\.|preferences\.|delegation\.|approval\.|workflow\.)/.test(req.command)) {
         var securityResult = secCommand_(ss, req, ctx, d);
         if (req.command.indexOf("approval.") === 0) securityResult = publicApprovalResult_(ss, d, ctx, securityResult);
@@ -237,7 +239,7 @@ function doPost(e) {
           });
         }
       }
-      var result = StorvexCore.action(d, req.command, req.data || {}, { requestId: req.requestId, fingerprint, actor: ctx.user.id, now: (/* @__PURE__ */ new Date()).toISOString() });
+      var result = StorvexCore.action(d, req.command, req.data || {}, { requestId: req.requestId, fingerprint, expiryPolicy: props.getProperty("AUTOMATION_SCHEMA_V17")==="17"?(autoGet_(ss,"auState","settings")||{}).expiryPolicy:"warn", actor: ctx.user.id, now: (/* @__PURE__ */ new Date()).toISOString() });
       if (result.result && result.result.id) {
         var record = result.result;
         if (!record.createdBy) record.createdBy = before ? before.createdBy || before.actor || "user-root" : ctx.user.id;
@@ -259,7 +261,7 @@ function doPost(e) {
       } catch (jErr) {
         console.error("Journal/audit completion pending: " + jErr);
       }
-      return output({ ok: true, data: result.data, result: result.result }, result.data);
+      return output({ ok: true, data: result.data, result: result.result, warnings: result.warnings||[] }, result.data);
     });
   } catch (err) {
     console.error(err);

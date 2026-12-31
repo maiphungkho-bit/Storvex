@@ -385,7 +385,7 @@ export function createWorkspace({ api, inventory, mode, onRefresh, notify }) {
       busy = false;
     }
   }
-  async function mount(node, route) {
+  async function mount(node, route, targetId) {
     stop();
     host = node;
     section = route;
@@ -432,6 +432,7 @@ export function createWorkspace({ api, inventory, mode, onRefresh, notify }) {
     }
     try {
       await paint();
+      if(targetId)detail(targetId);
       if (section === "commerce-pos" && mode() === "live" && can("barcode")) {
         const data = await rpc("barcode.list");
         barcodeIndex = globalThis.StorvexBarcode.catalog(inventory().products, data.rows);

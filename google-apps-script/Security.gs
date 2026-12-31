@@ -7,6 +7,7 @@ function secTable_(ss, key) {
   return sh;
 }
 function secRows_(ss, key) {
+  if (typeof AUTO_KEYS_!=="undefined" && AUTO_KEYS_[key]) return autoRows_(ss,key);
   var sh = secTable_(ss, key), groups = /* @__PURE__ */ Object.create(null), out = /* @__PURE__ */ Object.create(null);
   if (sh.getLastRow() < 2) return [];
   var rows = sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues();
@@ -27,12 +28,14 @@ function secRows_(ss, key) {
   });
 }
 function secWrite_(ss, key, obj) {
+  if (typeof AUTO_KEYS_!=="undefined" && AUTO_KEYS_[key]) return autoPut_(ss,key,obj);
   var sh = secTable_(ss, key), s = JSON.stringify(obj), rev = Utilities.getUuid(), n = Math.max(1, Math.ceil(s.length / 25e3));
   for (var i = 0; i < n; i++) sh.appendRow([obj.id, rev, i, n, ":" + s.slice(i * 25e3, (i + 1) * 25e3), (/* @__PURE__ */ new Date()).toISOString()]);
   SpreadsheetApp.flush();
   return obj;
 }
 function secGet_(ss, key, id) {
+  if (typeof AUTO_KEYS_!=="undefined" && AUTO_KEYS_[key]) return autoGet_(ss,key,id);
   return secRows_(ss, key).find(function(x) {
     return x.id === id;
   });

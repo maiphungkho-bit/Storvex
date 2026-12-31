@@ -124,6 +124,8 @@
       }
     }
     for (const k of Object.keys(out)) redact(out[k], "", k);
+    const visibleLedger=new Set(out.ledger.map(x=>x.id));
+    out.inventoryLotTags=(d.inventoryLotTags||[]).filter(x=>visibleLedger.has(x.ledgerId)).map(copy);
     out.access = { user: publicUser(u), grants: grants(u, s), resources, actions, scopes };
     return out;
   }

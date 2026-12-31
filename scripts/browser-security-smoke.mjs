@@ -20,6 +20,7 @@ f.c.snapshot_(f.ss, state, randomUUID());
 f.session({ id: "user-root", username: "admin", name: "Quản trị Storvex", passwordHash: await hashPassword("browser-test-password-123") });
 Object.assign(process.env, { STORVEX_MODE: "live", GAS_URL: "https://script.google.com/macros/s/test/exec", GAS_SECRET: "a".repeat(64), SESSION_SECRET: "b".repeat(64) });
 delete process.env.ADMIN_PASSWORD;
+f.c.setupStorvexV170();
 global.fetch = async (url2, options) => new Response(f.c.doPost({ postData: { contents: options.body } }));
 const root = resolve("public"), mime = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 const server = createServer(async (req, res) => {
@@ -128,6 +129,36 @@ try {
     assert.equal((await readFile(await xlsxDownload.path())).subarray(0, 2).toString(), "PK");
     const layout = await page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth }));
     assert.ok(layout.scroll <= layout.width + 1, JSON.stringify(layout));
+    await page.evaluate(()=>globalThis.StorvexNavigate('automation'));
+    await page.locator('[data-auto=tab][data-id=rules]').click();
+    await page.locator('[data-auto=rule-new]').click();
+    await page.locator('[data-auto-form=rule] [name=name]').fill('Cảnh báo browser '+name);
+    await page.locator('[data-auto-form=rule] [name=near]').fill('100');
+    await page.locator('[data-auto-form=rule] [name=userIds][value=user-root]').check();
+    await page.locator('[data-auto=condition-add]').click();
+    await page.locator('.auto-condition [name=field]').selectOption('quantity');
+    await page.locator('.auto-condition [name=op]').selectOption('gte');
+    await page.locator('.auto-condition [name=value]').fill('0');
+    await page.locator('[data-auto=preview]').click();
+    await page.waitForFunction(()=>document.querySelector('[data-preview]')?.textContent.includes('1 kết quả'));
+    const autoButtons=page.locator('[data-auto-form=rule] .dialog-footer button');
+    assert.ok((await autoButtons.nth(0).boundingBox()).x<(await autoButtons.nth(1).boundingBox()).x);
+    await page.screenshot({path:`verification/automation-rule-${name}.png`});
+    await page.locator('[data-auto-form=rule] button[type=submit]').click();
+    await page.locator('[data-auto=rule-run]').last().click();
+    await page.locator('[data-auto-form=confirm] button[type=submit]').click();
+    await page.locator('[data-auto=tick]').click();
+    await page.locator('[data-auto-form=confirm] button[type=submit]').click();
+    await page.locator('[data-auto=tab][data-id=inbox]').click();
+    await page.locator('.auto-inbox article').first().waitFor();
+    await page.screenshot({path:`verification/automation-inbox-${name}.png`});
+    await page.locator('[data-auto=read-all]').click();
+    await page.locator('[data-auto=tab][data-id=preferences]').click();
+    await page.locator('[data-auto-form=preferences] [name=quiet]').check();
+    await page.locator('[data-auto-form=preferences] button[type=submit]').click();
+    await page.locator('[data-auto-form=preferences]').waitFor();
+    const autoLayout=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));
+    assert.ok(autoLayout.scroll<=autoLayout.width+1,JSON.stringify(autoLayout));
     if (name === "desktop") desktop = context;
     else await context.close();
   }
@@ -148,8 +179,8 @@ try {
   assert.ok((await largePage.locator(".pager").textContent()).includes("101"));
   await largeContext.close();
   assert.deepEqual(errors, []);
-  writeFileSync("verification/browser-security-result.json", JSON.stringify({ passed: true, browser: await browser.version(), viewports: ["1440x1000", "390x844"], themes: ["light", "dark"], errors, scope: "Real Chromium UI with VM Apps Script; not Google Live UAT" }, null, 2));
-  console.log("Chromium PASS: PC/mobile, light/dark, login, create user, workflow step editor, permission tree, no horizontal overflow, Cancel left / Save right, workspace purchase/POS/report exports, multipart state, inventory paging, no page errors");
+  writeFileSync("verification/browser-security-result.json", JSON.stringify({ passed: true, browser: await browser.version(), viewports: ["1440x1000", "390x844"], themes: ["light", "dark"], errors, automation:true,scope: "Real Chromium UI with VM Apps Script; not Google Live UAT" }, null, 2));
+  console.log("Chromium PASS: PC/mobile, light/dark, login, create user, workflow step editor, permission tree, no horizontal overflow, Cancel left / Save right, workspace purchase/POS/report exports, multipart state, inventory paging, automation rule/preview/run/tick/inbox/preferences, no page errors");
 } finally {
   await browser.close();
   await new Promise((r) => server.close(r));

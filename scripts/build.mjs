@@ -20,7 +20,10 @@ const gasSources = [
   "google-apps-script/Queries.gs",
   "google-apps-script/FullBackup.gs",
   "google-apps-script/OperationApproval.gs",
-  "google-apps-script/StateTransport.gs"
+  "google-apps-script/StateTransport.gs",
+  "public/automation-core.js",
+  "google-apps-script/Automation.gs",
+  "google-apps-script/AutomationCommands.gs"
 ];
 writeFileSync("google-apps-script/Code.gs", gasSources.map((path) => readFileSync(path, "utf8")).join("\n"));
 await build({ entryPoints: ["public/app-v1.js"], outfile: "public/bundle.js", bundle: true, minify: true, platform: "browser", target: ["es2022"] });

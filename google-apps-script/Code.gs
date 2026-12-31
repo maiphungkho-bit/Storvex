@@ -623,7 +623,9 @@ function doPost(e) {
       if (req.command.indexOf("auth.") === 0) return json_(secAuth_(ss, req));
       var pendingRestore = props.getProperty("RESTORE_IN_PROGRESS_V16");
       if (pendingRestore) throw Error("Hệ thống đang khóa để khôi phục: " + pendingRestore);
+      if(req.command.indexOf("internal.automation.")===0)return json_(autoDispatch_(ss,latest_(ss).data,req));
       var ctx = secSession_(ss, req, false), current = latest_(ss), d = current.data, P = StorvexSecurity;
+      if (/^(automation\.|notifications\.)/.test(req.command)) return json_(autoCommand_(ss,d,req,ctx));
       if (/^(security\.|profile\.|preferences\.|delegation\.|approval\.|workflow\.)/.test(req.command)) {
         var securityResult = secCommand_(ss, req, ctx, d);
         if (req.command.indexOf("approval.") === 0) securityResult = publicApprovalResult_(ss, d, ctx, securityResult);
@@ -742,7 +744,7 @@ function doPost(e) {
           });
         }
       }
-      var result = StorvexCore.action(d, req.command, req.data || {}, { requestId: req.requestId, fingerprint, actor: ctx.user.id, now: (/* @__PURE__ */ new Date()).toISOString() });
+      var result = StorvexCore.action(d, req.command, req.data || {}, { requestId: req.requestId, fingerprint, expiryPolicy: props.getProperty("AUTOMATION_SCHEMA_V17")==="17"?(autoGet_(ss,"auState","settings")||{}).expiryPolicy:"warn", actor: ctx.user.id, now: (/* @__PURE__ */ new Date()).toISOString() });
       if (result.result && result.result.id) {
         var record = result.result;
         if (!record.createdBy) record.createdBy = before ? before.createdBy || before.actor || "user-root" : ctx.user.id;
@@ -764,7 +766,7 @@ function doPost(e) {
       } catch (jErr) {
         console.error("Journal/audit completion pending: " + jErr);
       }
-      return output({ ok: true, data: result.data, result: result.result }, result.data);
+      return output({ ok: true, data: result.data, result: result.result, warnings: result.warnings||[] }, result.data);
     });
   } catch (err) {
     console.error(err);
@@ -1943,6 +1945,8 @@ function setupAnalyticsV15() {
       }
     }
     for (const k of Object.keys(out)) redact(out[k], "", k);
+    const visibleLedger=new Set(out.ledger.map(x=>x.id));
+    out.inventoryLotTags=(d.inventoryLotTags||[]).filter(x=>visibleLedger.has(x.ledgerId)).map(copy);
     out.access = { user: publicUser(u), grants: grants(u, s), resources, actions, scopes };
     return out;
   }
@@ -2018,6 +2022,7 @@ function secTable_(ss, key) {
   return sh;
 }
 function secRows_(ss, key) {
+  if (typeof AUTO_KEYS_!=="undefined" && AUTO_KEYS_[key]) return autoRows_(ss,key);
   var sh = secTable_(ss, key), groups = /* @__PURE__ */ Object.create(null), out = /* @__PURE__ */ Object.create(null);
   if (sh.getLastRow() < 2) return [];
   var rows = sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues();
@@ -2038,12 +2043,14 @@ function secRows_(ss, key) {
   });
 }
 function secWrite_(ss, key, obj) {
+  if (typeof AUTO_KEYS_!=="undefined" && AUTO_KEYS_[key]) return autoPut_(ss,key,obj);
   var sh = secTable_(ss, key), s = JSON.stringify(obj), rev = Utilities.getUuid(), n = Math.max(1, Math.ceil(s.length / 25e3));
   for (var i = 0; i < n; i++) sh.appendRow([obj.id, rev, i, n, ":" + s.slice(i * 25e3, (i + 1) * 25e3), (/* @__PURE__ */ new Date()).toISOString()]);
   SpreadsheetApp.flush();
   return obj;
 }
 function secGet_(ss, key, id) {
+  if (typeof AUTO_KEYS_!=="undefined" && AUTO_KEYS_[key]) return autoGet_(ss,key,id);
   return secRows_(ss, key).find(function(x) {
     return x.id === id;
   });
@@ -2788,6 +2795,7 @@ function secAuditIndexed_(ss, req, user, before, after, status) {
   if (prior && (prior.fingerprint !== fingerprint || prior.actor !== (user ? user.id : "anonymous") || prior.command !== req.command)) throw Error("Mã yêu cầu đã dùng với dữ liệu khác.");
   var event = { id: requestId + ":" + state + ":" + Utilities.getUuid(), requestId, at: (/* @__PURE__ */ new Date()).toISOString(), actor: user ? user.id : "anonymous", command: req.command, target: (req.data || {}).id || "", status: state, before: secSafe_(before || null), after: secSafe_(after || null), ip: req.clientIp || "", device: String(req.device || "").slice(0, 200) };
   secWrite_(ss, "audit", event);
+  if(typeof autoSecurityEvent_==="function"&&state==="APPLIED")autoSecurityEvent_(ss,event);
   secRequestWrite_(ss, { id: requestId, fingerprint, actor: event.actor, command: req.command, status: state, at: event.at });
   return event;
 }
@@ -3016,10 +3024,11 @@ function fullBackup_(ss, d, type, requestId) {
     save("tables", k, extensions[k]);
   });
   Object.keys(SEC_TABLES_).filter(function(k) {
-    return !["sessions", "challenges", "attempts", "requests", "operations", "transports"].includes(k);
+    return !["sessions", "challenges", "attempts", "requests", "operations", "transports", "auJobs", "auNotifications", "auSubscriptions", "auSignals", "auProposals", "auState", "auReports"].includes(k);
   }).forEach(function(k) {
     save("security", k, secRows_(ss, k));
   });
+  if(typeof AUTO_KEYS_!=="undefined"&&PropertiesService.getScriptProperties().getProperty('AUTOMATION_SCHEMA_V17')==='17')save('security','auState',[autoGet_(ss,'auState','settings')]);
   var fileIds = media.filter(function(m) {
     return !m.deleted;
   }).map(function(m) {
@@ -3049,7 +3058,7 @@ function fullReadBackup_(fileId) {
   if (Object.keys(m.tables).some(function(k) {
     return !allowedTables.includes(k);
   }) || Object.keys(m.security).some(function(k) {
-    return !SEC_TABLES_[k] || ["sessions", "challenges", "attempts", "requests", "operations", "transports"].includes(k);
+    return !SEC_TABLES_[k] || ["sessions", "challenges", "attempts", "requests", "operations", "transports", "auJobs", "auNotifications", "auSubscriptions", "auSignals", "auProposals", "auReports"].includes(k);
   })) throw Error("Bảng trong backup không hợp lệ");
   var out = { manifest: m, data: {}, tables: {}, security: {} };
   ["data", "tables", "security"].forEach(function(section) {
@@ -3059,6 +3068,7 @@ function fullReadBackup_(fileId) {
       out[section][k] = JSON.parse(raw);
     });
   });
+  if(out.security.auState&&out.security.auState.some(function(x){return !x||x.id!=='settings';}))throw Error('Không được restore runtime automation state');
   StorvexCore.validateState(out.data);
   return out;
 }
@@ -3074,6 +3084,7 @@ function fullRestore_(ss, d, req) {
   });
   if (req.command === "storage.preview") return { ok: true, revision: d.revision, products: saved.data.products.length, documents: saved.data.documents.length, stock: diff, full: true, files: Object.keys(saved.manifest.binaries).length };
   if (a.confirm !== "RESTORE" || a.revision !== d.revision) throw Error("CONFLICT: Cần xem trước lại trước khi khôi phục");
+  if(typeof autoPauseForRestore_==="function")autoPauseForRestore_(ss);
   var props = PropertiesService.getScriptProperties(), pre = fullBackup_(ss, d, "Pre-Restore", "pre-" + req.requestId), folder = storagePath_("Media/Restored-v160").createFolder(req.requestId), mapped = {};
   Object.keys(saved.manifest.binaries).forEach(function(oldId) {
     var ref = saved.manifest.binaries[oldId], file = DriveApp.getFileById(ref.fileId);
@@ -3112,6 +3123,8 @@ function fullRestore_(ss, d, req) {
       return !["audit", "users"].includes(k);
     }).forEach(function(k) {
       var desired = saved.security[k];
+      if(k==='auState'){desired=desired.map(function(x){return Object.assign({},x,{paused:true,version:(x.version||0)+1});});desired.forEach(function(x){secWrite_(ss,k,x);});return;}
+      if(k==="auRules")desired=desired.map(function(x){return Object.assign({},x,{active:false,version:x.version+1});});
       secRows_(ss, k).filter(function(old) {
         return !desired.some(function(row) {
           return row.id === old.id;
@@ -3429,4 +3442,1002 @@ function statePart_(ss, d, req, ctx) {
     text = stateChunks_(raw)[index];
   }
   return { ok: true, text, index, count: t.count };
+}
+
+(function(g) {
+  const C = g.StorvexCore, W = g.StorvexWarehouse, M = g.StorvexCommercial, A = g.StorvexAnalytics;
+  const types = ["inventory", "expiry", "slow", "debt", "approval", "event", "schedule"];
+  const fields = ["quantity", "min", "max", "projected", "days", "balance", "amount", "kind", "action", "status", "productId", "warehouseId"];
+  const actions = ["notify", "reorder", "report", "backup"];
+  const fail = (s) => {
+    throw Error(s);
+  }, copy = (x) => JSON.parse(JSON.stringify(x));
+  const date = (x) => new Date(new Date(x).getTime() + 7 * 36e5).toISOString().slice(0, 10);
+  function schedule(s) {
+    if (!s || !["hourly", "daily", "weekly", "monthly"].includes(s.frequency) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(s.time || "")) fail("Lịch không hợp lệ");
+    if (s.frequency === "weekly" && (!Number.isInteger(s.weekday) || s.weekday < 0 || s.weekday > 6)) fail("Thứ không hợp lệ");
+    if (s.frequency === "monthly" && (!Number.isInteger(s.day) || s.day < 1 || s.day > 31)) fail("Ngày không hợp lệ");
+    return { ...s, timezone: "Asia/Ho_Chi_Minh" };
+  }
+  function slot(s, now) {
+    const x = new Date(new Date(now).getTime() + 7 * 36e5), day = x.toISOString().slice(0, 10), hm = x.toISOString().slice(11, 16);
+    if (s.frequency === "hourly") return hm.slice(3) >= s.time.slice(3) ? day + "T" + hm.slice(0, 2) : null;
+    if (hm < s.time) return null;
+    if (s.frequency === "weekly" && x.getUTCDay() !== s.weekday) return null;
+    const last = new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 0)).getUTCDate();
+    if (s.frequency === "monthly" && x.getUTCDate() !== Math.min(s.day, last)) return null;
+    return day;
+  }
+  function quiet(p, now) {
+    if (!p?.quiet?.enabled) return false;
+    const hm = new Date(new Date(now).getTime() + 7 * 36e5).toISOString().slice(11, 16), { from, to } = p.quiet;
+    return from === to || (from < to ? hm >= from && hm < to : hm >= from || hm < to);
+  }
+  function preferences(p = {}) {
+    const q = p.quiet || { enabled: false, from: "22:00", to: "07:00" };
+    if (![q.from, q.to].every((x) => /^([01]\d|2[0-3]):[0-5]\d$/.test(x || ""))) fail("Giờ không làm phiền không hợp lệ");
+    const channels = {};
+    for (const t of [...types, "system"]) channels[t] = { app: p.channels?.[t]?.app !== false, email: !!p.channels?.[t]?.email, push: !!p.channels?.[t]?.push };
+    return { channels, quiet: { enabled: !!q.enabled, from: q.from, to: q.to } };
+  }
+  function rule(v) {
+    if (typeof v.name !== "string" || !v.name.trim() || v.name.length > 100 || !types.includes(v.type)) fail("Tên hoặc loại quy tắc không hợp lệ");
+    if (!Array.isArray(v.actions) || !v.actions.length || v.actions.length > 4 || v.actions.some((x) => !actions.includes(x))) fail("Hành động không hợp lệ");
+    const conditions = v.conditions || [];
+    if (conditions.length > 20 || conditions.some((x) => !fields.includes(x.field) || !["eq", "ne", "gt", "gte", "lt", "lte", "contains"].includes(x.op) || !["string", "number", "boolean"].includes(typeof x.value))) fail("Điều kiện không hợp lệ");
+    if (v.actions.includes("reorder") && v.type !== "inventory") fail("Đề xuất nhập chỉ dùng cho quy tắc tồn kho");
+    const nums = { days: 30, min: 0, target: 50, near: 0, remindHours: 24, approvalHours: 24, escalateHours: 72, priority: 5, ...v.options };
+    for (const k of ["days", "min", "target", "near", "remindHours", "approvalHours", "escalateHours", "priority"]) if (!Number.isFinite(Number(nums[k])) || Number(nums[k]) < 0 || Number(nums[k]) > 1e6) fail("Ngưỡng không hợp lệ");
+    else nums[k] = Number(nums[k]);
+    if (nums.priority > 9 || nums.remindHours < 1) fail("Chu kỳ nhắc tối thiểu 1 giờ; ưu tiên 0–9");
+    const report = v.report || { type: "inventory", format: "xlsx", period: "current" };
+    if (!["xlsx", "pdf"].includes(report.format) || !["current", "yesterday", "previousMonth", "last7"].includes(report.period || "current")) fail("Cấu hình báo cáo không hợp lệ");
+    if (v.actions.includes("report") && !["inventory", "products", "customers", "suppliers", "warehouses", "debts", "trend", "rows", "cash", "aging", "turnover", "stockout", "forecast", "comparison"].includes(report.type)) fail("Loại báo cáo không hợp lệ");
+    return { ...copy(v), name: v.name.trim(), active: v.active !== false, conditions, logic: v.logic === "OR" ? "OR" : "AND", options: nums, schedule: schedule(v.schedule || { frequency: "daily", time: "07:00" }), report, channels: { app: v.channels?.app !== false, email: !!v.channels?.email, push: !!v.channels?.push }, recipients: { userIds: [], roleIds: [], groupIds: [], departmentIds: [], ...v.recipients } };
+  }
+  function matches(v, cs, logic = "AND") {
+    const rs = cs.map((c) => {
+      const x = v[c.field], y = c.value;
+      switch (c.op) {
+        case "eq":
+          return String(x) === String(y);
+        case "ne":
+          return String(x) !== String(y);
+        case "contains":
+          return String(x ?? "").includes(String(y));
+        default:
+          if (x == null || !Number.isFinite(Number(x)) || !Number.isFinite(Number(y))) return false;
+          return { gt: Number(x) > Number(y), gte: Number(x) >= Number(y), lt: Number(x) < Number(y), lte: Number(x) <= Number(y) }[c.op];
+      }
+    });
+    return !rs.length || (logic === "OR" ? rs.some(Boolean) : rs.every(Boolean));
+  }
+  function reorder(d, pid, wh, target) {
+    const physical = [...W.balances(d).values()].filter((x) => x.productId === pid && x.warehouseId === wh).reduce((n, x) => n + x.qty, 0), pending = (d.commercialOrders || []).filter((o) => o.warehouseId === wh && o.status !== "CANCELLED");
+    let incoming = 0, reserved = 0;
+    for (const o of pending) for (const l of o.lines) if (l.productId === pid) {
+      const n = Math.max(0, l.quantity - l.fulfilled);
+      if (o.kind === "PURCHASE") incoming += n;
+      else reserved += n;
+    }
+    const projected = physical + incoming - reserved;
+    return { physical, incoming, reserved, projected, reorder: Math.max(0, target - projected) };
+  }
+  function lotBalances(d) {
+    const meta = new Map((d.inventoryLotTags || []).map((x) => [x.ledgerId, x])), bins = /* @__PURE__ */ new Map(), transit = /* @__PURE__ */ new Map(), removedByDoc = /* @__PURE__ */ new Map();
+    for (const l of d.ledger || []) {
+      const wh = W.whid(l), key = wh + ":" + l.productId;
+      let arr = bins.get(key) || [];
+      bins.set(key, arr);
+      if (l.quantity > 0) {
+        const doc = (d.documents || []).find((x) => x.id === l.docId);
+        let left = l.quantity, carried = l.transferId ? transit.get(l.transferId + ":" + l.productId) || [] : doc?.reverseOf ? (removedByDoc.get(doc.reverseOf + ":" + l.productId) || []).map((x) => ({ ...x })) : [];
+        while (left > 0 && carried.length) {
+          const x = carried[0], take = Math.min(left, x.quantity);
+          arr.push({ ...x, warehouseId: wh, locationId: W.locid(l), quantity: take });
+          x.quantity -= take;
+          left -= take;
+          if (!x.quantity) carried.shift();
+        }
+        if (left) {
+          const t = meta.get(l.id) || {};
+          arr.push({ id: l.id, ledgerId: l.id, productId: l.productId, warehouseId: wh, locationId: W.locid(l), lotCode: t.lotCode || "", expiry: t.expiry || "", receivedAt: l.createdAt || l.at, quantity: left });
+        }
+      } else {
+        let left = -l.quantity, removed = [];
+        const reversal = (d.documents || []).find((x) => x.id === l.docId)?.reverseOf;
+        arr.sort((a, b) => (reversal ? Number((d.ledger.find((z) => z.id === b.ledgerId) || {}).docId === reversal) - Number((d.ledger.find((z) => z.id === a.ledgerId) || {}).docId === reversal) : 0) || (a.expiry || "9999").localeCompare(b.expiry || "9999") || String(a.receivedAt).localeCompare(String(b.receivedAt)));
+        for (const x of arr) {
+          if (W.locid(l) !== x.locationId) continue;
+          const take = Math.min(left, x.quantity);
+          if (take) {
+            removed.push({ ...x, quantity: take });
+            x.quantity -= take;
+            left -= take;
+          }
+          if (!left) break;
+        }
+        if (left > 1e-6) fail("Lịch sử lô không khớp ledger/vị trí");
+        removedByDoc.set(l.docId + ":" + l.productId, (removedByDoc.get(l.docId + ":" + l.productId) || []).concat(removed));
+        if (l.transferId) transit.set(l.transferId + ":" + l.productId, (transit.get(l.transferId + ":" + l.productId) || []).concat(removed));
+      }
+    }
+    return [...bins.values()].flat().filter((x) => x.quantity > 0);
+  }
+  function candidates(d, r, now, extra = {}) {
+    const day = date(now), out = [], whs = (d.warehouses || []).filter((w) => w.active !== false && (!r.warehouseId || w.id === r.warehouseId));
+    if (r.type === "inventory") for (const w of whs) for (const p of d.products.filter((p2) => p2.active !== false)) {
+      const lim = (d.warehouseLimits || []).find((x) => x.productId === p.id && x.warehouseId === w.id) || p, b = reorder(d, p.id, w.id, r.options.target), min = lim.min ?? r.options.min, max = lim.max ?? null;
+      const status = b.physical === 0 ? "OUT" : b.physical < min ? "LOW" : max != null && max > 0 && b.physical > max ? "HIGH" : b.projected <= min ? "COMMITTED_LOW" : b.physical <= min + r.options.near ? "NEAR" : "OK";
+      out.push({ key: p.id + ":" + w.id, productId: p.id, warehouseId: w.id, quantity: b.physical, min, max, ...b, status, title: p.name + " · " + w.name, text: "Tồn " + b.physical + "; dự kiến " + b.projected + "; ngưỡng " + min });
+    }
+    if (r.type === "expiry") for (const x of lotBalances(d)) {
+      if (r.warehouseId && x.warehouseId !== r.warehouseId || !x.expiry) continue;
+      const days = Math.round((Date.parse(x.expiry) - Date.parse(day)) / 864e5);
+      if (days <= r.options.days) out.push({ ...x, key: x.ledgerId + ":" + x.warehouseId, days, status: days < 0 ? "EXPIRED" : "EXPIRING", title: "Lô " + x.lotCode + " · " + (d.products.find((p) => p.id === x.productId)?.name || x.productId), text: "Hạn " + x.expiry + " · còn " + x.quantity });
+    }
+    if (r.type === "slow") for (const x of A.fifo(d, day, r.warehouseId || "")) {
+      const last = d.ledger.filter((l) => l.quantity < 0 && l.productId === x.productId && W.whid(l) === x.warehouseId).map((l) => date(l.createdAt || l.at)).sort().at(-1) || x.receivedDate;
+      const idleDays = Math.max(0, (Date.parse(day) - Date.parse(last)) / 864e5);
+      if (x.ageDays >= r.options.days && idleDays >= r.options.days) out.push({ ...x, key: x.productId + ":" + x.warehouseId + ":" + x.receivedDate, days: idleDays, status: "SLOW", title: "Hàng chậm luân chuyển", text: (d.products.find((p) => p.id === x.productId)?.name || x.productId) + " · tuổi tồn " + x.ageDays + " ngày" });
+    }
+    if (r.type === "debt") for (const x of M.report(d, { to: day, warehouseId: r.warehouseId || "" }).debts) {
+      if (!x.dueDate || x.balance == null || x.balance <= 0) continue;
+      const days = Math.round((Date.parse(day) - Date.parse(x.dueDate)) / 864e5);
+      if (days >= -r.options.days) out.push({ ...x, key: x.orderId, days, status: days > 0 ? "OVERDUE" : "DUE", warehouseId: d.commercialOrders.find((o) => o.id === x.orderId)?.warehouseId, title: "Công nợ " + x.code, text: "Còn " + x.balance + " VND · hạn " + x.dueDate });
+    }
+    if (r.type === "approval") for (const x of extra.approvals || []) {
+      const days = (new Date(now) - new Date(x.at)) / 864e5;
+      out.push({ key: x.id, id: x.id, documentId: x.documentId, warehouseId: x.warehouseId || "", days, amount: x.amount, status: days * 24 >= r.options.escalateHours ? "ESCALATE" : days * 24 >= r.options.approvalHours ? "OVERDUE" : "PENDING", title: "Chờ duyệt " + (x.code || ""), text: "Yêu cầu đang chờ xử lý", page: "approvals" });
+    }
+    if (r.type === "event") for (const x of extra.events || []) out.push({ ...x, key: x.id, title: "Sự kiện " + x.action, text: x.code || x.target || "", status: "EVENT" });
+    if (r.type === "schedule") out.push({ key: slot(r.schedule, now) || day, status: "SCHEDULE", title: r.name, text: "Tác vụ định kỳ" });
+    return out.filter((x) => !(r.type === "inventory" && x.status === "OK") && matches(x, r.conditions, r.logic));
+  }
+  const vars = ["title", "text", "code", "name", "quantity", "balance", "days", "warehouseId", "status", "reorder"];
+  function template(s, values) {
+    return String(s).replace(/\{\{([a-zA-Z]+)\}\}/g, (_, k) => vars.includes(k) ? String(values[k] ?? "") : "");
+  }
+  function reportConfig(r, now) {
+    const d = date(now), v = { ...r.report, to: d, warehouseId: r.warehouseId || "" };
+    delete v.format;
+    delete v.period;
+    const sub = (n) => new Date(Date.parse(d) - n * 864e5).toISOString().slice(0, 10);
+    if (r.report.period === "yesterday") v.from = v.to = sub(1);
+    if (r.report.period === "last7") v.from = sub(6);
+    if (r.report.period === "previousMonth") {
+      const x = /* @__PURE__ */ new Date(d + "T00:00:00Z");
+      v.from = new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
+      v.to = new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth(), 0)).toISOString().slice(0, 10);
+    }
+    return v;
+  }
+  g.StorvexAutomation = { types, fields, actions, date, schedule, slot, quiet, preferences, rule, matches, reorder, lotBalances, candidates, template, vars, reportConfig };
+})(globalThis);
+(function(g) {
+  const C = g.StorvexCore, W = g.StorvexWarehouse, A = g.StorvexAutomation, old = C.action;
+  C.action = function(source, cmd, input, ctx = {}) {
+    const ret = old(source, cmd, input, ctx), added = ret.data.ledger.slice(source.ledger.length), warnings = [];
+    if (!["document.post", "commercial.pos", "commercial.fulfill", "warehouse.transfer.dispatch"].includes(cmd)) return ret;
+    for (const l of added.filter((x) => x.quantity < 0)) {
+      const before = { ...ret.data, ledger: ret.data.ledger.slice(0, ret.data.ledger.indexOf(l)) };
+      let q = -l.quantity;
+      const lots = A.lotBalances(before).filter((x) => x.productId === l.productId && x.warehouseId === W.whid(l) && x.locationId === W.locid(l)).sort((a, b) => (a.expiry || "9999").localeCompare(b.expiry || "9999") || String(a.receivedAt).localeCompare(String(b.receivedAt)));
+      for (const x of lots) {
+        const take = Math.min(q, x.quantity);
+        if (take && x.expiry && x.expiry < A.date(ctx.now || (/* @__PURE__ */ new Date()).toISOString())) warnings.push("Lô " + x.lotCode + " đã hết hạn " + x.expiry);
+        q -= take;
+        if (q <= 0) break;
+      }
+    }
+    if (warnings.length && ctx.expiryPolicy === "block") throw Error("EXPIRED: " + warnings.join("; "));
+    ret.warnings = warnings;
+    return ret;
+  };
+})(globalThis);
+
+var AUTO_KEYS_ = { auRules: "AutomationRulesV17", auTemplates: "NotificationTemplatesV17", auPrefs: "NotificationPrefsV17", auJobs: "AutomationJobsV17", auNotifications: "NotificationsV17", auSubscriptions: "PushSubscriptionsV17", auSignals: "AutomationSignalsV17", auProposals: "ReorderProposalsV17", auState: "AutomationStateV17", auReports: "AutomationReportsV17" };
+Object.keys(AUTO_KEYS_).forEach(function(k) {
+  SEC_TABLES_[k] = AUTO_KEYS_[k];
+});
+function autoRows_(ss, key) {
+  var sh = secTable_(ss, key);
+  return sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().filter(function(r) {
+    return String(r[1]).charAt(0) === ":";
+  }).map(function(r) {
+    return JSON.parse(String(r[1]).slice(1));
+  });
+}
+function autoGet_(ss, key, id) {
+  var sh = secTable_(ss, key);
+  if (sh.getLastRow() < 2) return null;
+  var f = sh.getRange(2, 1, sh.getLastRow() - 1, 1).createTextFinder(id).matchEntireCell(true).useRegularExpression(false).findNext();
+  if (!f) return null;
+  var v = JSON.parse(String(sh.getRange(f.getRow(), 2).getValues()[0][0]).slice(1));
+  Object.defineProperty(v, "_autoRow", { value: f.getRow(), enumerable: false });
+  return v;
+}
+function autoPut_(ss, key, v) {
+  var raw = ":" + JSON.stringify(v);
+  if (raw.length > 24e3) throw Error("Bản ghi tự động hóa quá lớn");
+  var sh = secTable_(ss, key), old = autoGet_(ss, key, v.id);
+  if (old) sh.getRange(old._autoRow, 1, 1, 3).setValues([[v.id, raw, (/* @__PURE__ */ new Date()).toISOString()]]);
+  else sh.appendRow([v.id, raw, (/* @__PURE__ */ new Date()).toISOString()]);
+  SpreadsheetApp.flush();
+  return v;
+}
+function autoNow_() {
+  return (/* @__PURE__ */ new Date()).toISOString();
+}
+function autoId_(v) {
+  return storageHash_(JSON.stringify(v));
+}
+function autoManager_(ctx) {
+  return StorvexSecurity.can(ctx.user, ctx.state, "security", "manage");
+}
+function autoRequire_(ss) {
+  if (PropertiesService.getScriptProperties().getProperty("AUTOMATION_SCHEMA_V17") !== "17") throw Error("Chạy setupStorvexV170 trước khi dùng tự động hóa");
+}
+function autoContext_(ss, userId) {
+  var s = secState_(ss), u = s.users.find(function(x) {
+    return x.id === userId && x.active !== false && !x.mustChange;
+  });
+  if (!u) throw Error("PERMISSION: Tài khoản thực thi không còn hiệu lực");
+  return { user: u, state: s };
+}
+function autoReadRule_(r, u, s) {
+  var P = StorvexSecurity;
+  if (r.warehouseId && !P.warehouse(u, r.warehouseId)) return false;
+  var required = { inventory: "inventory", expiry: "inventory", slow: "inventory", debt: "commercial", approval: "inventory", event: "inventory", schedule: "reports" }[r.type];
+  return P.can(u, s, required, "read", null, r.warehouseId || void 0);
+}
+function autoRecipients_(ss, r, s) {
+  var a = r.recipients || {};
+  return s.users.filter(function(u) {
+    return u.active !== false && !u.mustChange && ((a.userIds || []).includes(u.id) || (a.emailList || []).includes(String(u.email || "").toLowerCase()) || (a.roleIds || []).some(function(id) {
+      return (u.roleIds || []).includes(id);
+    }) || (a.groupIds || []).some(function(id) {
+      return (u.groupIds || []).includes(id);
+    }) || (a.departmentIds || []).includes(u.departmentId));
+  });
+}
+function autoApprovals_(ss, d, u, s, r) {
+  return secRows_(ss, "approvals").filter(function(v) {
+    if (v.status !== "PENDING") return false;
+    var doc = approvalDocument_(ss, d, v.documentId), P = StorvexSecurity;
+    if (!doc || !P.can(u, s, P.resourceFor(doc), "read", P.enriched(s, P.resourceFor(doc), doc), doc.warehouseId)) return false;
+    if (r && (Date.now() - Date.parse(v.at)) / 36e5 >= r.options.escalateHours && v.requestedBy !== u.id && ((u.roleIds || []).includes("manager") || P.can(u, s, "security", "manage")) && P.can(u, s, P.resourceFor(doc), "approve", P.enriched(s, P.resourceFor(doc), doc), doc.warehouseId)) return true;
+    var first = (v.steps || []).findIndex(function(x) {
+      return x.status === "PENDING";
+    });
+    return (v.steps || []).some(function(x, i) {
+      return x.status === "PENDING" && (v.workflowMode === "parallel" || i === first) && (!x.approvers.length || x.approvers.includes(u.id)) && v.requestedBy !== u.id && P.can(u, s, P.resourceFor(doc), "approve", P.enriched(s, P.resourceFor(doc), doc), doc.warehouseId);
+    });
+  }).map(function(v) {
+    var doc = approvalDocument_(ss, d, v.documentId);
+    return { id: v.id, documentId: v.documentId, code: v.code, at: v.at, warehouseId: doc.warehouseId };
+  });
+}
+function autoVisibleEvents_(d, u, s, events) {
+  var p = StorvexSecurity.project(d, u, s), ids = new Set([].concat(p.documents, p.transfers, p.commercialOrders, p.products).map(function(x) {
+    return x.id;
+  }));
+  return events.filter(function(x) {
+    return ids.has(x.target);
+  }).map(function(x) {
+    return { id: x.id, action: x.action, target: x.target, at: x.at, code: x.code || "" };
+  });
+}
+function autoCandidates_(ss, d, r, u, s, events, now) {
+  if (!autoReadRule_(r, u, s)) return [];
+  var p = StorvexSecurity.project(d, u, s);
+  p.inventoryLotTags = (d.inventoryLotTags || []).filter(function(t) {
+    return p.ledger.some(function(l) {
+      return l.id === t.ledgerId;
+    });
+  });
+  return StorvexAutomation.candidates(p, r, now, { approvals: autoApprovals_(ss, d, u, s, r), events: autoVisibleEvents_(d, u, s, events || []) });
+}
+function autoPref_(ss, id) {
+  return StorvexAutomation.preferences(autoGet_(ss, "auPrefs", id) || {});
+}
+function autoTemplate_(ss, r, c) {
+  var t = autoGet_(ss, "auTemplates", r.templateId || "default") || { title: "{{title}}", body: "{{text}}" }, A = StorvexAutomation;
+  return { title: A.template(t.title, c).slice(0, 180), body: A.template(t.body, c).slice(0, 1500) };
+}
+function autoJob_(ss, v) {
+  var old = autoGet_(ss, "auJobs", v.id);
+  if (old) return old;
+  if (autoRows_(ss, "auJobs").filter(function(j) {
+    return ["PENDING", "RUNNING", "WAITING", "SENDING"].includes(j.status);
+  }).length >= 2e3) throw Error("RATE: Hàng đợi đầy, xử lý hoặc dọn tác vụ trước");
+  return autoPut_(ss, "auJobs", Object.assign({ status: "PENDING", attempts: 0, nextAt: autoNow_(), at: autoNow_(), priority: 5 }, v));
+}
+function autoEmit_(ss, r, u, c, now, manual) {
+  var signalId = autoId_([r.id, u.id, c.key]), old = autoGet_(ss, "auSignals", signalId), sig = autoId_([c.status]), due = !old || old.signature !== sig || new Date(now) - new Date(old.at) >= r.options.remindHours * 36e5;
+  if (!due && !manual) return 0;
+  var generation = manual || (old && old.generation || 0) + 1, id = autoId_([signalId, generation]), template = autoTemplate_(ss, r, c);
+  var candidate = JSON.parse(JSON.stringify(c));
+  delete candidate.amount;
+  delete candidate.cost;
+  delete candidate.value;
+  for (var i = 0; i < r.actions.length; i++) autoJob_(ss, { id: id + "-" + i, kind: r.actions[i], ruleId: r.id, ruleVersion: r.version, userId: u.id, runAs: r.runAs, candidate, channels: r.channels, message: template, priority: r.options.priority, at: now, signalId, generation });
+  autoPut_(ss, "auSignals", { id: signalId, ruleId: r.id, signature: sig, generation: manual ? old?.generation || 0 : generation, at: now, active: true });
+  return r.actions.length;
+}
+function autoResolve_(ss, r, seen, now) {
+  autoRows_(ss, "auSignals").filter(function(x) {
+    return x.ruleId === r.id && x.active && !seen.has(x.id);
+  }).forEach(function(x) {
+    x.active = false;
+    x.signature = "RESOLVED";
+    autoPut_(ss, "auSignals", x);
+  });
+}
+function autoRuleRun_(ss, d, r, events, now, manual) {
+  var ctx = autoContext_(ss, r.runAs);
+  if (!autoManager_(ctx)) throw Error("PERMISSION: Người tạo quy tắc đã mất quyền quản trị");
+  var slot = StorvexAutomation.slot(r.schedule, now);
+  if (!manual && r.type !== "event" && !slot) return 0;
+  var n = 0, seen = /* @__PURE__ */ new Set();
+  autoRecipients_(ss, r, ctx.state).forEach(function(u) {
+    var cs = autoCandidates_(ss, d, r, u, ctx.state, events, now);
+    cs.forEach(function(c) {
+      seen.add(autoId_([r.id, u.id, c.key]));
+    });
+    var cursorKey = "cursor-" + autoId_([r.id, u.id]), cursor = autoGet_(ss, "auState", cursorKey) || { id: cursorKey, offset: 0 };
+    var start = cursor.offset < cs.length ? cursor.offset : 0;
+    cs.slice(start, start + 100).forEach(function(c) {
+      var signalId = autoId_([r.id, u.id, c.key]);
+      seen.add(signalId);
+      if (r.type === "schedule") {
+        c.key = slot || "manual-" + manual;
+        c.status = c.key;
+      }
+      n += autoEmit_(ss, r, u, c, now, manual);
+    });
+    cursor.offset = start + 100 < cs.length ? start + 100 : 0;
+    autoPut_(ss, "auState", cursor);
+  });
+  if (!["event", "schedule"].includes(r.type)) autoRows_(ss, "auSignals").filter(function(x) {
+    return x.ruleId === r.id && x.active && !seen.has(x.id);
+  }).forEach(function(x) {
+    x.signature = "RESOLVED";
+    x.active = false;
+    autoPut_(ss, "auSignals", x);
+  });
+  return n;
+}
+function autoRevalidate_(ss, d, j) {
+  var ctx = autoContext_(ss, j.userId), r = autoGet_(ss, "auRules", j.ruleId);
+  if (!r || !r.active || r.version !== j.ruleVersion) throw Error("STALE: Quy tắc đã thay đổi hoặc tắt");
+  var owner = autoContext_(ss, r.runAs);
+  if (!autoManager_(owner) || !autoRecipients_(ss, r, ctx.state).some(function(u) {
+    return u.id === ctx.user.id;
+  })) throw Error("PERMISSION: Quy tắc hoặc người nhận không còn hợp lệ");
+  var cs = autoCandidates_(ss, d, r, ctx.user, ctx.state, j.kind === "event" ? [j.candidate] : [], autoNow_()), c = cs.find(function(x) {
+    return x.key === j.candidate.key;
+  });
+  if (!c && r.type !== "event" && r.type !== "schedule") throw Error("STALE: Điều kiện đã được giải quyết");
+  if (r.type === "event" && !autoVisibleEvents_(d, ctx.user, ctx.state, [j.candidate]).length) throw Error("PERMISSION: Không còn quyền sự kiện");
+  return { ctx, rule: r, candidate: c || j.candidate };
+}
+function autoPerform_(ss, d, j) {
+  var v = autoRevalidate_(ss, d, j), u = v.ctx.user, r = v.rule, c = v.candidate, P = StorvexSecurity, pref = autoPref_(ss, u.id), channels = pref.channels[r.type] || pref.channels.system;
+  if (j.kind === "notify") {
+    var t = autoTemplate_(ss, r, c), id = j.id + "-notice";
+    if (r.channels.app && channels.app && !autoGet_(ss, "auNotifications", id)) autoPut_(ss, "auNotifications", { id, userId: u.id, ruleId: r.id, ruleVersion: r.version, kind: r.type, title: t.title, body: t.body, at: autoNow_(), read: false, page: r.type === "approval" ? "approvals" : r.type === "debt" ? "commerce-payments" : r.type === "expiry" ? "automation-lots" : "stock", target: c.documentId || c.orderId || c.productId || c.target || "", warehouseId: c.warehouseId || "", candidate: c });
+    for (var k of ["email", "push"]) if (r.channels[k] && channels[k]) autoJob_(ss, { id: j.id + "-" + k, kind: k, ruleId: r.id, ruleVersion: r.version, userId: u.id, runAs: r.runAs, candidate: c, notificationId: id, priority: j.priority });
+  } else if (j.kind === "reorder") {
+    if (c.projected > c.min || !c.reorder) return;
+    if (!P.can(u, v.ctx.state, "commercial", "create", null, c.warehouseId)) throw Error("PERMISSION: Thiếu quyền tạo đề xuất mua");
+    var key = autoId_([r.id, u.id, c.productId, c.warehouseId]), prior = autoGet_(ss, "auProposals", key);
+    if (!prior || prior.status !== "OPEN") autoPut_(ss, "auProposals", { id: key, ruleId: r.id, userId: u.id, productId: c.productId, warehouseId: c.warehouseId, quantity: c.reorder, physical: c.physical, incoming: c.incoming, reserved: c.reserved, status: "OPEN", at: autoNow_(), version: (prior?.version || 0) + 1 });
+  } else if (j.kind === "backup") {
+    if (!P.can(u, v.ctx.state, "files", "manage") || !u.warehouseIds.includes("*")) throw Error("PERMISSION: Thiếu quyền sao lưu toàn bộ");
+    fullBackup_(ss, d, "Scheduled", j.id);
+  } else if (j.kind === "report") {
+    if (!P.can(u, v.ctx.state, "reports", "read") || !P.can(u, v.ctx.state, "export", "read")) throw Error("PERMISSION: Thiếu quyền báo cáo/xuất");
+    j.status = "WAITING";
+    j.nextAt = autoNow_();
+    autoPut_(ss, "auJobs", j);
+    return "WAITING";
+  } else if (j.kind === "email") {
+    if (!channels.email || !r.channels.email) return;
+    if (StorvexAutomation.quiet(pref, autoNow_())) throw Error("DEFER: Không làm phiền");
+    if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(u.email || "")) throw Error("PERMANENT: Người nhận chưa có email hợp lệ");
+    if (MailApp.getRemainingDailyQuota() < 1) throw Error("QUOTA: Hết hạn mức email");
+    var m = j.reportReady ? { title: "Báo cáo đã sẵn sàng", body: "Mở mục Báo cáo tự động trong Storvex để tải bản xuất riêng của bạn." } : autoTemplate_(ss, r, c), appUrl = autoAppUrl_(), escape = function(x) {
+      return String(x).replace(/[&<>"']/g, function(ch) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+      });
+    };
+    j.status = "SENDING";
+    j.startedAt = autoNow_();
+    autoPut_(ss, "auJobs", j);
+    try {
+      MailApp.sendEmail({ to: u.email, subject: "Storvex · " + m.title, body: m.body + "\nMở Storvex để xem theo quyền hiện tại. " + appUrl, htmlBody: "<h2>Storvex</h2><h3>" + escape(m.title) + "</h3><p>" + escape(m.body) + "</p><p>" + (appUrl ? '<a href="' + escape(appUrl) + '">Mở Storvex</a>' : "Mở Storvex để xem theo quyền hiện tại.") + "</p>", name: "Storvex" });
+    } catch (e) {
+      throw Error("UNKNOWN: Chưa xác định email đã gửi; kiểm tra thủ công trước khi gửi lại");
+    }
+  } else if (j.kind === "push") {
+    if (!channels.push || !r.channels.push) return;
+    if (StorvexAutomation.quiet(pref, autoNow_())) throw Error("DEFER: Không làm phiền");
+    j.status = "WAITING";
+    j.nextAt = autoNow_();
+    autoPut_(ss, "auJobs", j);
+    return "WAITING";
+  }
+  return "DONE";
+}
+function autoProcess_(ss, d, max) {
+  var now = Date.now(), jobs = autoRows_(ss, "auJobs").filter(function(j) {
+    return ["PENDING", "RETRY", "RUNNING", "SENDING"].includes(j.status) && Date.parse(j.nextAt) <= now;
+  }).sort(function(a, b) {
+    return b.priority - a.priority || a.at.localeCompare(b.at);
+  }).slice(0, max || 8), done = 0;
+  jobs.forEach(function(j) {
+    if (["RUNNING", "SENDING"].includes(j.status) && Date.parse(j.leaseUntil) > Date.now()) return;
+    if (j.status === "SENDING") {
+      j.status = "UNKNOWN";
+      j.error = "Chưa xác định kết quả gửi sau gián đoạn";
+      autoPut_(ss, "auJobs", j);
+      return;
+    }
+    try {
+      j.status = "RUNNING";
+      j.attempts++;
+      j.leaseUntil = new Date(Date.now() + 18e4).toISOString();
+      autoPut_(ss, "auJobs", j);
+      var st = autoPerform_(ss, d, j);
+      j.status = st || "DONE";
+      j.completedAt = autoNow_();
+      j.error = "";
+      done++;
+    } catch (e) {
+      j.error = String(e.message || e).slice(0, 250);
+      var permanent = /^(PERMISSION|PERMANENT|STALE):/.test(j.error);
+      j.status = j.error.indexOf("UNKNOWN:") === 0 ? "UNKNOWN" : permanent ? "CANCELLED" : j.attempts >= 5 ? "FAILED" : "RETRY";
+      j.nextAt = new Date(Date.now() + (/^(QUOTA|DEFER):/.test(j.error) ? 36e5 : Math.min(36e5, 3e4 * Math.pow(2, j.attempts)))).toISOString();
+    }
+    autoPut_(ss, "auJobs", j);
+  });
+  return done;
+}
+function autoSweep_(ss, d) {
+  var state = autoGet_(ss, "auState", "scheduler") || { id: "scheduler", auditOffset: d.audit.length }, events = d.audit.slice(state.auditOffset, state.auditOffset + 100);
+  var rules = autoRows_(ss, "auRules").filter(function(r2) {
+    return r2.active && !r2.testOnly;
+  }).slice(0, 100), now = autoNow_(), n = 0;
+  var startRule = state.ruleOffset || 0, deadline = Date.now() + 18e3, processedRules = 0;
+  for (var ri = startRule; ri < rules.length; ri++) {
+    var r = rules[ri];
+    try {
+      n += autoRuleRun_(ss, d, r, events, now, false);
+    } catch (e) {
+      autoPut_(ss, "auState", { id: "error-" + r.id, at: now, error: String(e.message || e).slice(0, 250) });
+    }
+    processedRules++;
+    if (Date.now() > deadline) break;
+  }
+  state.ruleOffset = startRule + processedRules < rules.length ? startRule + processedRules : 0;
+  state.auditOffset = state.ruleOffset ? state.auditOffset : Math.min(d.audit.length, state.auditOffset + events.length);
+  state.at = now;
+  state.enqueued = n;
+  autoPut_(ss, "auState", state);
+  return n;
+}
+function runStorvexAutomation() {
+  var result = withLock_(function() {
+    var p2 = PropertiesService.getScriptProperties(), ss = SpreadsheetApp.openById(p2.getProperty("SPREADSHEET_ID"));
+    autoRequire_(ss);
+    if (p2.getProperty("RESTORE_IN_PROGRESS_V16")) return { paused: true };
+    var setting = autoGet_(ss, "auState", "settings") || {};
+    if (setting.paused) return { paused: true };
+    var d = latest_(ss).data;
+    var queued = autoSweep_(ss, d), done = autoProcess_(ss, d, 8);
+    return { queued, processed: done };
+  });
+  if (result.paused) return result;
+  var p = PropertiesService.getScriptProperties(), url = p.getProperty("AUTOMATION_DISPATCH_URL"), key = p.getProperty("AUTOMATION_DISPATCH_SECRET");
+  if (url && key && /^https:\/\//.test(url)) try {
+    UrlFetchApp.fetch(url, { method: "post", headers: { Authorization: "Bearer " + key }, muteHttpExceptions: true });
+  } catch (e) {
+    console.error("Automation dispatcher unavailable");
+  }
+  return result;
+}
+function installStorvexAutomationTrigger() {
+  var all = ScriptApp.getProjectTriggers().filter(function(t) {
+    return t.getHandlerFunction() === "runStorvexAutomation";
+  });
+  for (var i = 1; i < all.length; i++) ScriptApp.deleteTrigger(all[i]);
+  if (!all.length) ScriptApp.newTrigger("runStorvexAutomation").timeBased().everyMinutes(1).create();
+  return "Automation trigger installed (every minute, Google timing/quota applies)";
+}
+function removeStorvexAutomationTrigger() {
+  ScriptApp.getProjectTriggers().filter(function(t) {
+    return t.getHandlerFunction() === "runStorvexAutomation";
+  }).forEach(ScriptApp.deleteTrigger);
+  return "Removed automation triggers only";
+}
+function setupStorvexV170() {
+  withLock_(function() {
+    var p = PropertiesService.getScriptProperties(), ss = SpreadsheetApp.openById(p.getProperty("SPREADSHEET_ID"));
+    if (!p.getProperty("RELEASE_BACKUP_V170")) {
+      var f = ss.copy("Storvex-before-v170-" + Date.now());
+      DriveApp.getFileById(f.getId()).moveTo(DriveApp.getFolderById(p.getProperty("DRIVE_FOLDER_ID")));
+      p.setProperty("RELEASE_BACKUP_V170", f.getId());
+    }
+  });
+  setupStorvexV160();
+  return withLock_(function() {
+    var p = PropertiesService.getScriptProperties(), ss = SpreadsheetApp.openById(p.getProperty("SPREADSHEET_ID"));
+    Object.keys(AUTO_KEYS_).forEach(function(k) {
+      var sh = ss.getSheetByName(AUTO_KEYS_[k]) || ss.insertSheet(AUTO_KEYS_[k]);
+      if (!sh.getLastRow()) {
+        sh.appendRow(["ID", "JSON", "UpdatedAt"]);
+        sh.setFrozenRows(1);
+      }
+    });
+    if (!autoGet_(ss, "auTemplates", "default")) autoPut_(ss, "auTemplates", { id: "default", name: "Mặc định", title: "{{title}}", body: "{{text}}", version: 1 });
+    if (!autoGet_(ss, "auRules", "builtin-approval")) autoPut_(ss, "auRules", Object.assign(StorvexAutomation.rule({ name: "Chứng từ chờ duyệt", type: "approval", actions: ["notify"], channels: { app: true }, schedule: { frequency: "daily", time: "00:00" }, recipients: { roleIds: ["super", "administrator", "manager", "operator", "accountant", "viewer"] }, options: { remindHours: 24 } }), { id: "builtin-approval", active: true, runAs: "user-root", createdBy: "user-root", version: 1 }));
+    if (!autoGet_(ss, "auState", "scheduler")) autoPut_(ss, "auState", { id: "scheduler", auditOffset: latest_(ss).data.audit.length });
+    if (!autoGet_(ss, "auState", "settings")) autoPut_(ss, "auState", { id: "settings", paused: false, expiryPolicy: "warn", version: 1 });
+    p.setProperty("AUTOMATION_SCHEMA_V17", "17");
+    p.setProperty("STORVEX_RELEASE", "1.7.0");
+    return { status: "APPLIED_OR_VERIFIED", version: "1.7.0", backupId: p.getProperty("RELEASE_BACKUP_V170") };
+  });
+}
+function autoPolicy_(u, s) {
+  return autoId_([StorvexSecurity.grants(u, s), u.warehouseIds, u.departmentId, u.groupIds, s.recordAccess]);
+}
+function autoPauseForRestore_(ss) {
+  if (PropertiesService.getScriptProperties().getProperty("AUTOMATION_SCHEMA_V17") !== "17") return;
+  autoRows_(ss, "auJobs").filter(function(j) {
+    return !["DONE", "CANCELLED"].includes(j.status);
+  }).forEach(function(j) {
+    j.status = "CANCELLED";
+    j.error = "Hủy tác vụ trước restore để không gửi lại";
+    autoPut_(ss, "auJobs", j);
+  });
+  var setting = autoGet_(ss, "auState", "settings") || { id: "settings", version: 0 };
+  setting.paused = true;
+  setting.version++;
+  autoPut_(ss, "auState", setting);
+}
+function autoSecurityEvent_(ss, event) {
+  if (PropertiesService.getScriptProperties().getProperty("AUTOMATION_SCHEMA_V17") !== "17") return;
+  if (event.command === "approval.decide" && event.after && event.after.requestedBy && autoPref_(ss, event.after.requestedBy).channels.approval.app) {
+    var a = event.after, id = "approval-result-" + event.requestId;
+    if (!autoGet_(ss, "auNotifications", id)) autoPut_(ss, "auNotifications", { id, userId: a.requestedBy, system: true, kind: "approval", title: "Cập nhật yêu cầu phê duyệt", body: "Trạng thái: " + a.status, approvalId: a.id, page: "approvals", target: a.documentId, at: autoNow_(), read: false });
+  }
+}
+function autoAppUrl_() {
+  var url = PropertiesService.getScriptProperties().getProperty("AUTOMATION_DISPATCH_URL") || "", m = url.match(/^(https:\/\/[^/]+)\//);
+  return m ? m[1] + "/?notification=1" : "";
+}
+
+function autoCommand_(ss, d, req, ctx) {
+  autoRequire_(ss);
+  var a = req.data || {}, cmd = req.command, A = StorvexAutomation, P = StorvexSecurity, u = ctx.user, s = ctx.state, manager = autoManager_(ctx), now = autoNow_();
+  function admin() {
+    if (!manager) throw Error("PERMISSION: Chỉ quản trị được cấu hình tự động hóa");
+  }
+  function page(rows2) {
+    var offset = Number(a.offset || 0), limit = Math.min(100, Math.max(1, Number(a.limit) || 50));
+    if (!Number.isInteger(offset) || offset < 0) throw Error("Offset không hợp lệ");
+    return { ok: true, rows: rows2.slice(offset, offset + limit), total: rows2.length, nextOffset: offset + limit < rows2.length ? offset + limit : null };
+  }
+  function save(key, value) {
+    value.id = value.id || "auto-" + req.requestId;
+    var old2 = value.id ? autoGet_(ss, key, value.id) : null, fingerprint = autoId_([cmd, a]);
+    if (old2?.requestId === req.requestId) {
+      if (old2.fingerprint !== fingerprint) throw Error("Mã yêu cầu đã dùng với dữ liệu khác");
+      return { ok: true, value: old2, duplicate: true };
+    }
+    secVersion_(old2, value);
+    value.id = value.id || Utilities.getUuid();
+    value.version = (old2?.version || 0) + 1;
+    value.requestId = req.requestId;
+    value.fingerprint = fingerprint;
+    secAudit_(ss, req, u, old2, value, "INTENT");
+    autoPut_(ss, key, value);
+    secAudit_(ss, req, u, old2, value);
+    return { ok: true, value };
+  }
+  if (cmd === "automation.overview") return { ok: true, manager, settings: manager ? autoGet_(ss, "auState", "settings") : null, scheduler: manager ? autoGet_(ss, "auState", "scheduler") : null, users: manager ? s.users.filter(function(x) {
+    return x.active !== false;
+  }).map(P.publicUser) : [], roles: manager ? s.roles.map(function(x) {
+    return { id: x.id, name: x.name };
+  }) : [], groups: manager ? s.groups : [], departments: manager ? s.departments : [], warehouses: P.project(d, u, s).warehouses, rules: manager ? autoRows_(ss, "auRules").filter(function(r2) {
+    return !r2.testOnly;
+  }) : [], templates: manager ? autoRows_(ss, "auTemplates") : [], preferences: autoPref_(ss, u.id), preferenceVersion: autoGet_(ss, "auPrefs", u.id)?.version || 0, channels: { email: typeof MailApp !== "undefined", dispatcher: !!PropertiesService.getScriptProperties().getProperty("AUTOMATION_DISPATCH_URL") } };
+  if (cmd === "automation.rule.save") {
+    admin();
+    if (autoRows_(ss, "auRules").length >= 100 && !a.id) throw Error("Tối đa 100 quy tắc");
+    var v = A.rule(a);
+    if (v.warehouseId && !d.warehouses.some(function(w) {
+      return w.id === v.warehouseId && P.warehouse(u, w.id);
+    })) throw Error("Kho không hợp lệ");
+    for (var k of ["userIds", "roleIds", "groupIds", "departmentIds"]) if (!Array.isArray(v.recipients[k]) || v.recipients[k].length > 100) throw Error("Người nhận không hợp lệ");
+    if (!Array.isArray(v.recipients.emailList || []) || (v.recipients.emailList || []).length > 50) throw Error("Danh sách email không hợp lệ");
+    v.recipients.emailList = (v.recipients.emailList || []).map(function(x) {
+      return String(x).trim().toLowerCase();
+    });
+    if (v.recipients.emailList.some(function(email) {
+      return !s.users.some(function(x) {
+        return x.active !== false && String(x.email || "").toLowerCase() === email;
+      });
+    })) throw Error("Email cần thuộc tài khoản đang hoạt động để áp dụng đúng quyền");
+    if (!Object.values(v.recipients).some(function(x) {
+      return x.length;
+    })) throw Error("Chọn ít nhất một người nhận");
+    if (v.actions.includes("backup") && (!u.roleIds.includes("super") || !u.warehouseIds.includes("*"))) throw Error("Chỉ super admin được lập lịch backup");
+    v.runAs = u.id;
+    v.createdBy = u.id;
+    return save("auRules", v);
+  }
+  if (cmd === "automation.rule.preview") {
+    admin();
+    var r = A.rule(a), rows = autoCandidates_(ss, d, r, u, s, d.audit.slice(-20), now);
+    return { ok: true, rows: rows.slice(0, 100), total: rows.length, dryRun: true };
+  }
+  if (cmd === "automation.rule.run") {
+    admin();
+    var r = autoGet_(ss, "auRules", a.id);
+    if (!r || !r.active) throw Error("Quy tắc không hoạt động");
+    var seen = autoGet_(ss, "auState", "manual-" + req.requestId);
+    if (seen) {
+      if (seen.ruleId !== r.id || seen.actor !== u.id) throw Error("Mã yêu cầu đã dùng cho quy tắc khác");
+      return { ok: true, queued: seen.queued, duplicate: true };
+    }
+    var n = autoRuleRun_(ss, d, r, d.audit.slice(-20), now, req.requestId);
+    autoPut_(ss, "auState", { id: "manual-" + req.requestId, ruleId: r.id, actor: u.id, queued: n, at: now });
+    return { ok: true, queued: n };
+  }
+  if (cmd === "automation.tick") {
+    admin();
+    return { ok: true, queued: autoSweep_(ss, d), processed: autoProcess_(ss, d, 5) };
+  }
+  if (cmd === "automation.settings.save") {
+    admin();
+    if (!["warn", "block"].includes(a.expiryPolicy)) throw Error("Chính sách hạn dùng không hợp lệ");
+    return save("auState", { id: "settings", paused: !!a.paused, expiryPolicy: a.expiryPolicy, version: a.version });
+  }
+  if (cmd === "automation.template.save") {
+    admin();
+    if (!a.name || String(a.title).length > 180 || String(a.body).length > 1500) throw Error("Mẫu quá dài hoặc thiếu tên");
+    var unknown = (String(a.title) + " " + String(a.body)).match(/\{\{([^}]+)\}\}/g) || [];
+    if (unknown.some(function(x) {
+      return !A.vars.includes(x.slice(2, -2));
+    })) throw Error("Biến mẫu không hỗ trợ");
+    return save("auTemplates", { id: a.id, name: String(a.name).slice(0, 100), title: String(a.title), body: String(a.body), version: a.version });
+  }
+  if (cmd === "automation.template.test") {
+    admin();
+    if (!autoGet_(ss, "auTemplates", a.templateId)) throw Error("Không có mẫu");
+    var r = Object.assign(A.rule({ name: "Gửi thử mẫu", type: "schedule", actions: ["notify"], templateId: a.templateId, recipients: { userIds: [u.id] }, channels: { app: true, email: true, push: true }, schedule: { frequency: "daily", time: "00:00" } }), { id: "test-template-" + u.id, runAs: u.id, version: 1, testOnly: true });
+    autoPut_(ss, "auRules", r);
+    var n = autoRuleRun_(ss, d, r, [], now, req.requestId);
+    return { ok: true, queued: n };
+  }
+  if (cmd === "notifications.preferences.save") {
+    var pref = A.preferences(a);
+    pref.id = u.id;
+    pref.version = a.version;
+    return save("auPrefs", pref);
+  }
+  if (cmd === "notifications.list") {
+    var rs = autoRows_(ss, "auNotifications").filter(function(n2) {
+      return n2.userId === u.id;
+    }).map(function(n2) {
+      if (n2.reportReady) {
+        var report2 = autoGet_(ss, "auReports", n2.target);
+        if (!report2 || report2.userId !== u.id || report2.policy !== autoPolicy_(u, s)) return null;
+        return { id: n2.id, title: "Báo cáo đã sẵn sàng", body: "Mở Báo cáo tự động để tải bản xuất riêng của bạn.", kind: n2.kind, at: n2.at, read: n2.read, page: "automation-reports", target: n2.target };
+      }
+      if (n2.system) {
+        var ap = secGet_(ss, "approvals", n2.approvalId), doc = ap && approvalDocument_(ss, d, ap.documentId);
+        if (!doc || !P.can(u, s, P.resourceFor(doc), "read", P.enriched(s, P.resourceFor(doc), doc), doc.warehouseId)) return null;
+        return { id: n2.id, title: n2.title, body: "Trạng thái: " + ap.status, kind: n2.kind, at: n2.at, read: n2.read, page: n2.page, target: n2.target };
+      }
+      var r2 = autoGet_(ss, "auRules", n2.ruleId);
+      if (!r2 || !autoReadRule_(r2, u, s)) return null;
+      var cs = autoCandidates_(ss, d, r2, u, s, r2.type === "event" ? [n2.candidate] : [], now), c = cs.find(function(x) {
+        return x.key === n2.candidate.key;
+      }), msg = c ? autoTemplate_(ss, r2, c) : { title: "Thông báo đã xử lý hoặc dữ liệu đã thay đổi", body: "Mở màn hình nghiệp vụ để xem thông tin hiện tại." };
+      return { id: n2.id, title: msg.title, body: msg.body, kind: n2.kind, at: n2.at, read: n2.read, page: n2.page, target: n2.target, warehouseId: n2.warehouseId };
+    }).filter(Boolean).sort(function(x, y) {
+      return y.at.localeCompare(x.at);
+    });
+    var unread = rs.filter(function(n2) {
+      return !n2.read;
+    }).length;
+    rs = rs.filter(function(n2) {
+      return (!a.unread || !n2.read) && (!a.kind || n2.kind === a.kind) && (!a.from || n2.at.slice(0, 10) >= a.from) && (!a.to || n2.at.slice(0, 10) <= a.to) && (!a.q || (n2.title + " " + n2.body).toLocaleLowerCase("vi").includes(String(a.q).toLocaleLowerCase("vi")));
+    });
+    return Object.assign(page(rs), { unread });
+  }
+  if (cmd === "notifications.read") {
+    var rows = a.all ? autoRows_(ss, "auNotifications").filter(function(n2) {
+      return n2.userId === u.id;
+    }) : [autoGet_(ss, "auNotifications", a.id)];
+    rows.forEach(function(n2) {
+      if (!n2 || n2.userId !== u.id) throw Error("Thông báo không thuộc tài khoản");
+      n2.read = true;
+      autoPut_(ss, "auNotifications", n2);
+    });
+    return { ok: true };
+  }
+  if (cmd === "automation.jobs") {
+    var rs = autoRows_(ss, "auJobs").filter(function(j2) {
+      return manager || j2.userId === u.id;
+    }).sort(function(x, y) {
+      return y.at.localeCompare(x.at);
+    }).map(function(j2) {
+      return { id: j2.id, kind: j2.kind, status: j2.status, at: j2.at, userId: j2.userId, ruleId: j2.ruleId, attempts: j2.attempts, nextAt: j2.nextAt, completedAt: j2.completedAt || "", startedAt: j2.startedAt || "", error: j2.error || "", priority: j2.priority };
+    });
+    return page(rs.filter(function(j2) {
+      return !a.status || j2.status === a.status;
+    }));
+  }
+  if (cmd === "automation.job.control") {
+    admin();
+    var j = autoGet_(ss, "auJobs", a.id);
+    if (!j) throw Error("Không có tác vụ");
+    if (["RUNNING", "SENDING"].includes(j.status) && Date.parse(j.leaseUntil) > Date.now()) throw Error("Tác vụ đang thực thi, không được thay đổi");
+    if (a.control === "cancel") j.status = "CANCELLED";
+    else if (a.control === "pause" && ["PENDING", "RETRY", "WAITING"].includes(j.status)) j.status = "PAUSED";
+    else if (a.control === "retry" && ["FAILED", "PAUSED", "UNKNOWN"].includes(j.status)) {
+      if (j.status === "UNKNOWN" && a.confirm !== "RESEND") throw Error("Cần xác nhận RESEND sau khi kiểm tra kết quả gửi");
+      j.status = "PENDING";
+      j.attempts = 0;
+      j.nextAt = now;
+    } else throw Error("Không thể chuyển trạng thái này");
+    autoPut_(ss, "auJobs", j);
+    secAudit_(ss, req, u, null, { id: j.id, status: j.status });
+    return { ok: true };
+  }
+  if (cmd === "automation.cleanup") {
+    admin();
+    if (a.confirm !== "CLEANUP") throw Error("Cần xác nhận CLEANUP");
+    var cutoff = Date.now() - 90 * 864e5, n = 0;
+    ["auJobs", "auNotifications", "auSignals"].forEach(function(key) {
+      var sh = secTable_(ss, key), rows2 = autoRows_(ss, key);
+      for (var i = rows2.length - 1; i >= 0; i--) {
+        var v2 = rows2[i];
+        if (Date.parse(v2.at) < cutoff && (key === "auNotifications" ? v2.read : key === "auSignals" ? !v2.active : ["DONE", "CANCELLED"].includes(v2.status))) {
+          sh.deleteRows(i + 2, 1);
+          n++;
+        }
+      }
+    });
+    secAudit_(ss, req, u, null, { removed: n });
+    return { ok: true, removed: n };
+  }
+  if (cmd === "automation.reports") return page(autoRows_(ss, "auReports").filter(function(x) {
+    return x.userId === u.id;
+  }).map(function(x) {
+    return { id: x.id, name: x.name, at: x.at };
+  }));
+  if (cmd === "automation.report.file") {
+    var report = autoGet_(ss, "auReports", a.id), policy = autoPolicy_(u, s);
+    if (!report || report.userId !== u.id || report.policy !== policy || !P.can(u, s, "export", "read") || !P.can(u, s, "reports", "read")) throw Error("PERMISSION: Báo cáo không thuộc tài khoản hoặc quyền đã thay đổi; tạo lại báo cáo");
+    var media = storageMedia_(ss).find(function(m) {
+      return m.id === report.mediaId && !m.deleted;
+    });
+    if (!media) throw Error("File không còn tồn tại");
+    return { ok: true, name: media.name, mime: media.mime, base64: Utilities.base64Encode(DriveApp.getFileById(media.fileId).getBlob().getBytes()) };
+  }
+  if (cmd === "automation.proposals") {
+    var rs = autoRows_(ss, "auProposals").filter(function(v2) {
+      return v2.userId === u.id && P.can(u, s, "commercial", "read", v2, v2.warehouseId) && P.can(u, s, "inventory", "read", v2, v2.warehouseId);
+    });
+    return page(rs.map(function(v2) {
+      if (v2.status !== "OPEN") return v2;
+      var r2 = autoGet_(ss, "auRules", v2.ruleId);
+      if (!r2 || !r2.active) return Object.assign({}, v2, { status: "STALE" });
+      var b = A.reorder(P.project(d, u, s), v2.productId, v2.warehouseId, r2.options.target);
+      return Object.assign({}, v2, { quantity: b.reorder, physical: b.physical, incoming: b.incoming, reserved: b.reserved });
+    }));
+  }
+  if (cmd === "automation.proposal.close") {
+    var v = autoGet_(ss, "auProposals", a.id);
+    if (!v || v.userId !== u.id || !P.can(u, s, "commercial", "create", null, v.warehouseId)) throw Error("Không có quyền đề xuất");
+    secVersion_(v, a);
+    v.status = "CLOSED";
+    v.version++;
+    autoPut_(ss, "auProposals", v);
+    secAudit_(ss, req, u, null, { id: v.id, status: v.status });
+    return { ok: true };
+  }
+  if (cmd === "automation.subscription.save") {
+    var sub = a.subscription || {}, url = String(sub.endpoint || "");
+    if (!/^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.push\.apple\.com|web\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)\//.test(url) || url.length > 2e3 || !sub.keys || !/^[-_a-zA-Z0-9]{80,160}$/.test(sub.keys.p256dh || "") || !/^[-_a-zA-Z0-9]{16,64}$/.test(sub.keys.auth || "")) throw Error("Push subscription không hợp lệ hoặc endpoint không được hỗ trợ");
+    var id = autoId_(url), old = autoGet_(ss, "auSubscriptions", id);
+    autoPut_(ss, "auSubscriptions", { id, userId: u.id, subscription: sub, active: true, device: String(req.device || "").slice(0, 120), at: now });
+    return { ok: true, id };
+  }
+  if (cmd === "automation.subscriptions") return { ok: true, rows: autoRows_(ss, "auSubscriptions").filter(function(x) {
+    return x.userId === u.id;
+  }).map(function(x) {
+    return { id: x.id, active: x.active, device: x.device, at: x.at };
+  }) };
+  if (cmd === "automation.subscription.revoke") {
+    var v = autoGet_(ss, "auSubscriptions", a.id);
+    if (!v || v.userId !== u.id) throw Error("Thiết bị không thuộc tài khoản");
+    v.active = false;
+    autoPut_(ss, "auSubscriptions", v);
+    return { ok: true };
+  }
+  if (cmd === "automation.lots") {
+    if (!P.can(u, s, "inventory", "read")) throw Error("Thiếu quyền xem kho");
+    var p = P.project(d, u, s);
+    p.inventoryLotTags = (d.inventoryLotTags || []).filter(function(t) {
+      return p.ledger.some(function(l2) {
+        return l2.id === t.ledgerId;
+      });
+    });
+    return page(A.lotBalances(p));
+  }
+  if (cmd === "automation.lot.save") {
+    if (!P.can(u, s, "inventory", "manage")) throw Error("Cần quyền quản lý tồn để gắn lô");
+    var oldTag = d.audit.find(function(x) {
+      return x.id === req.requestId;
+    });
+    if (oldTag) {
+      if (oldTag.actor !== u.id || oldTag.fingerprint !== autoId_(a)) throw Error("Mã yêu cầu đã dùng với dữ liệu khác");
+      return { ok: true, duplicate: true };
+    }
+    if (a.revision !== d.revision) throw Error("CONFLICT: Tồn kho đã đổi");
+    var l = d.ledger.find(function(x) {
+      return x.id === a.ledgerId && x.quantity > 0;
+    });
+    if (!l || !P.warehouse(u, WHS_(l))) throw Error("Không có quyền ledger");
+    var index = d.ledger.indexOf(l);
+    if (d.ledger.slice(index + 1).some(function(x) {
+      return x.productId === l.productId && WHS_(x) === WHS_(l) && StorvexWarehouse.locid(x) === StorvexWarehouse.locid(l) && x.quantity < 0;
+    })) throw Error("Lô đã phát sinh xuất: không sửa hồi tố hạn/lô");
+    if (!a.lotCode || String(a.lotCode).length > 80 || !/^\d{4}-\d{2}-\d{2}$/.test(a.expiry || "") || StorvexAutomation.date(a.expiry + "T00:00:00Z") !== a.expiry) throw Error("Mã lô hoặc hạn dùng không hợp lệ");
+    var next = JSON.parse(JSON.stringify(d));
+    next.inventoryLotTags = (next.inventoryLotTags || []).filter(function(t) {
+      return t.ledgerId !== l.id;
+    });
+    next.inventoryLotTags.push({ ledgerId: l.id, lotCode: String(a.lotCode), expiry: a.expiry });
+    next.revision++;
+    next.audit.push({ id: req.requestId, at: now, actor: u.id, action: "LOT_TAG", target: l.productId, summary: "Gắn lô/hạn dùng", fingerprint: autoId_(a) });
+    snapshot_(ss, next, req.requestId);
+    secAudit_(ss, req, u, null, { ledgerId: l.id, lotCode: a.lotCode, expiry: a.expiry });
+    return { ok: true };
+  }
+  throw Error("Lệnh tự động hóa không hợp lệ");
+}
+function WHS_(l) {
+  return StorvexWarehouse.whid(l);
+}
+function autoDispatch_(ss, d, req) {
+  autoRequire_(ss);
+  var a = req.data || {}, now = Date.now();
+  if (PropertiesService.getScriptProperties().getProperty("RESTORE_IN_PROGRESS_V16")) throw Error("Đang khôi phục");
+  if (req.command === "internal.automation.claim") {
+    if ((autoGet_(ss, "auState", "settings") || {}).paused) return { ok: true, job: null };
+    var j = autoRows_(ss, "auJobs").filter(function(j2) {
+      return ["push", "report"].includes(j2.kind) && (j2.status === "WAITING" && Date.parse(j2.nextAt) <= now || j2.status === "DISPATCHING" && Date.parse(j2.leaseUntil) <= now);
+    }).sort(function(x, y) {
+      return y.priority - x.priority;
+    })[0];
+    if (!j) return { ok: true, job: null };
+    if (j.status === "DISPATCHING" && j.kind === "push") {
+      j.status = "UNKNOWN";
+      j.error = "Push gián đoạn, kiểm tra trước khi gửi lại";
+      autoPut_(ss, "auJobs", j);
+      return { ok: true, job: null };
+    }
+    var v;
+    try {
+      v = autoRevalidate_(ss, d, j);
+    } catch (e) {
+      j.status = "CANCELLED";
+      j.error = String(e.message).slice(0, 250);
+      autoPut_(ss, "auJobs", j);
+      return { ok: true, job: null };
+    }
+    j.policy = autoPolicy_(v.ctx.user, v.ctx.state);
+    j.status = "DISPATCHING";
+    j.lease = Utilities.getUuid();
+    j.leaseUntil = new Date(now + 12e4).toISOString();
+    j.attempts++;
+    autoPut_(ss, "auJobs", j);
+    try {
+      var out = { id: j.id, kind: j.kind, lease: j.lease, userId: j.userId };
+      if (j.kind === "push") {
+        var pref = autoPref_(ss, j.userId);
+        if (!pref.channels[v.rule.type].push || !v.rule.channels.push || StorvexAutomation.quiet(pref, autoNow_())) {
+          j.status = "RETRY";
+          j.nextAt = new Date(now + 36e5).toISOString();
+          autoPut_(ss, "auJobs", j);
+          return { ok: true, job: null };
+        }
+        out.subscriptions = autoRows_(ss, "auSubscriptions").filter(function(x) {
+          return x.userId === j.userId && x.active;
+        });
+        out.message = { title: "Storvex", body: "Bạn có thông báo mới. Mở ứng dụng để xem theo quyền hiện tại.", tag: j.id, url: "/?notification=" + encodeURIComponent(j.notificationId || "") };
+      } else {
+        var P = StorvexSecurity;
+        if (!P.can(v.ctx.user, v.ctx.state, "reports", "read") || !P.can(v.ctx.user, v.ctx.state, "export", "read")) throw Error("PERMISSION: Không còn quyền xuất");
+        var config = StorvexAutomation.reportConfig(v.rule, autoNow_()), report = StorvexAnalytics.buildReport(P.project(d, v.ctx.user, v.ctx.state), config);
+        if (report.rows.length > 5e3) throw Error("Báo cáo quá 5000 dòng: chọn phạm vi hẹp hơn");
+        out.report = { columns: report.columns, rows: report.rows, title: v.rule.name, format: v.rule.report.format, revision: d.revision };
+      }
+      if (JSON.stringify(out).length > 8e5) throw Error("Báo cáo truyền quá lớn: thu hẹp phạm vi");
+      return { ok: true, job: out };
+    } catch (e) {
+      j.status = /PERMISSION:/.test(e.message) ? "CANCELLED" : j.attempts >= 5 ? "FAILED" : "WAITING";
+      j.error = String(e.message).slice(0, 250);
+      j.nextAt = new Date(now + 6e4).toISOString();
+      autoPut_(ss, "auJobs", j);
+      return { ok: true, job: null };
+    }
+  }
+  if (req.command === "internal.automation.complete") {
+    var j = autoGet_(ss, "auJobs", a.id);
+    if (j && j.status === "DONE" && j.lease === a.lease) return { ok: true, duplicate: true };
+    if (!j || j.status !== "DISPATCHING" || j.lease !== a.lease || Date.parse(j.leaseUntil) < now) throw Error("Lease không còn hiệu lực");
+    var v;
+    try {
+      v = autoRevalidate_(ss, d, j);
+    } catch (e) {
+      j.status = "CANCELLED";
+      j.error = "Quyền hoặc dữ liệu đã thay đổi";
+      autoPut_(ss, "auJobs", j);
+      return { ok: true };
+    }
+    if (j.kind === "report" && j.policy !== autoPolicy_(v.ctx.user, v.ctx.state)) {
+      j.status = "CANCELLED";
+      j.error = "Quyền đã đổi khi render báo cáo";
+      autoPut_(ss, "auJobs", j);
+      return { ok: true };
+    }
+    if (a.error) {
+      j.status = a.uncertain ? "UNKNOWN" : j.attempts >= 5 ? "FAILED" : "WAITING";
+      j.error = String(a.error).slice(0, 250);
+      j.nextAt = new Date(now + Math.min(36e5, 3e4 * Math.pow(2, j.attempts))).toISOString();
+      autoPut_(ss, "auJobs", j);
+      return { ok: true };
+    }
+    if (j.kind === "report") {
+      if (!StorvexSecurity.can(v.ctx.user, v.ctx.state, "export", "read")) throw Error("Quyền xuất bị thu hồi");
+      if (a.revision !== d.revision) throw Error("CONFLICT: Dữ liệu đổi khi tạo báo cáo");
+      if (!/^[A-Za-z0-9+/=]+$/.test(a.base64 || "") || a.base64.length > 22e5) throw Error("File không hợp lệ hoặc quá lớn");
+      var bytes = Utilities.base64Decode(a.base64), isPdf = v.rule.report.format === "pdf";
+      if (isPdf ? String.fromCharCode.apply(null, bytes.slice(0, 5)) !== "%PDF-" : bytes[0] !== 80 || bytes[1] !== 75) throw Error("Sai định dạng file");
+      var id = "report-" + j.id, existing = storageMedia_(ss).find(function(x) {
+        return x.id === id;
+      });
+      if (!existing) {
+        var folder = storagePath_("Exports/Automation"), name = "Storvex-" + j.id + (isPdf ? ".pdf" : ".xlsx"), f = folder.createFile(Utilities.newBlob(bytes, isPdf ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name));
+        storageAppend_(ss, "MediaV11", { id, fileId: f.getId(), name, mime: isPdf ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", size: bytes.length, at: autoNow_(), createdBy: j.userId, ownerId: j.userId, privateUserId: j.userId, deleted: false });
+      }
+      autoPut_(ss, "auReports", { id, userId: j.userId, mediaId: id, policy: autoPolicy_(v.ctx.user, v.ctx.state), name: "Storvex-" + j.id + "." + v.rule.report.format, at: autoNow_() });
+      if (autoPref_(ss, j.userId).channels[v.rule.type].app) autoPut_(ss, "auNotifications", { id: "report-" + j.id, userId: j.userId, reportReady: true, ruleId: j.ruleId, kind: "schedule", title: "Báo cáo đã sẵn sàng", body: "Mở Tài liệu & sao lưu để tải bản xuất riêng của bạn.", page: "automation-reports", target: id, at: autoNow_(), read: false, candidate: j.candidate });
+      var prefs = autoPref_(ss, j.userId).channels[v.rule.type];
+      ["email", "push"].forEach(function(k) {
+        if (v.rule.channels[k] && prefs[k]) autoJob_(ss, { id: j.id + "-ready-" + k, kind: k, ruleId: j.ruleId, ruleVersion: j.ruleVersion, userId: j.userId, runAs: j.runAs, candidate: j.candidate, notificationId: "report-" + j.id, reportReady: true });
+      });
+    }
+    (a.expiredSubscriptions || []).forEach(function(id2) {
+      var x = autoGet_(ss, "auSubscriptions", id2);
+      if (x && x.userId === j.userId) {
+        x.active = false;
+        autoPut_(ss, "auSubscriptions", x);
+      }
+    });
+    j.status = "DONE";
+    j.completedAt = autoNow_();
+    j.error = "";
+    autoPut_(ss, "auJobs", j);
+    return { ok: true };
+  }
+  throw Error("Internal automation command invalid");
 }

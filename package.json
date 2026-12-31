@@ -1,6 +1,6 @@
 {
   "name": "storvex",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -21,6 +21,7 @@
     "fflate": "0.8.3",
     "jsbarcode": "3.12.3",
     "jspdf": "4.2.1",
-    "qrcode": "1.5.4"
+    "qrcode": "1.5.4",
+    "web-push": "3.6.7"
   }
 }

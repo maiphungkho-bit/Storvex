@@ -1,4 +1,5 @@
 import { attachInventoryUX } from "./inventory-ux.js";
+import {createAutomation} from "./automation-ui.js";
 import { createWorkspace } from "./workspace-ui.js";
 import { createSecurityCenter, attachPermissionHints, currentCan } from "./security-ui.js";
 import "./core.js";
@@ -10,9 +11,9 @@ const W = globalThis.StorvexWarehouse, Core = globalThis.StorvexCore, $ = (s) =>
 const dayVN = (x) => x ? new Date(new Date(x).getTime() + 7 * 36e5).toISOString().slice(0, 10) : "";
 const fmt = (n) => n == null ? "Chưa xác định" : new Intl.NumberFormat("vi-VN").format(n), date = (s) => s ? new Date(s).toLocaleString("vi-VN") : "—";
 const store = "storvex-demo-v1";
-let state = { warehouseLocation: localStorage.getItem("storvex-selected-location") || "", warehouse: localStorage.getItem("storvex-selected-warehouse") || "", mode: "demo", configured: true, auth: false, data: null, page: "dashboard", theme: localStorage.getItem("storvex-theme") || "light", query: "", filter: "all", from: "", to: "", ledgerProduct: "", pending: JSON.parse(sessionStorage.getItem("storvex-pending") || "null"), busy: false, menu: false };
+let state = { warehouseLocation: localStorage.getItem("storvex-selected-location") || "", warehouse: localStorage.getItem("storvex-selected-warehouse") || "", mode: "demo", configured: true, auth: false, data: null, page: new URLSearchParams(location.search).has("notification")?"automation":"dashboard", theme: localStorage.getItem("storvex-theme") || "light", query: "", filter: "all", from: "", to: "", ledgerProduct: "", pending: JSON.parse(sessionStorage.getItem("storvex-pending") || "null"), busy: false, menu: false };
 document.documentElement.dataset.theme = state.theme;
-const menu = [["analytics", "Phân tích & báo cáo"], ["commerce-purchase", "Mua hàng"], ["commerce-sale", "Bán hàng"], ["commerce-pos", "Bán nhanh POS"], ["commerce-payments", "Thanh toán & công nợ"], ["commerce-prices", "Bảng giá & đối tác"], ["commerce-reports", "Báo cáo kinh doanh"], ["dashboard", "Tổng quan"], ["warehouses", "Quản lý đa kho"], ["barcode", "Barcode & QR"], ["products", "Hàng hóa"], ["categories", "Danh mục"], ["units", "Đơn vị tính"], ["suppliers", "Nhà cung cấp"], ["customers", "Khách hàng"], ["receipts", "Nhập kho"], ["issues", "Xuất kho"], ["stock", "Tồn kho"], ["ledger", "Thẻ kho"], ["reports", "Báo cáo"], ["alerts", "Cảnh báo"], ["audit", "Nhật ký"], ["settings", "Cấu hình"]];
+const menu = [["automation", "Tự động hóa & thông báo"], ["analytics", "Phân tích & báo cáo"], ["commerce-purchase", "Mua hàng"], ["commerce-sale", "Bán hàng"], ["commerce-pos", "Bán nhanh POS"], ["commerce-payments", "Thanh toán & công nợ"], ["commerce-prices", "Bảng giá & đối tác"], ["commerce-reports", "Báo cáo kinh doanh"], ["dashboard", "Tổng quan"], ["warehouses", "Quản lý đa kho"], ["barcode", "Barcode & QR"], ["products", "Hàng hóa"], ["categories", "Danh mục"], ["units", "Đơn vị tính"], ["suppliers", "Nhà cung cấp"], ["customers", "Khách hàng"], ["receipts", "Nhập kho"], ["issues", "Xuất kho"], ["stock", "Tồn kho"], ["ledger", "Thẻ kho"], ["reports", "Báo cáo"], ["alerts", "Cảnh báo"], ["audit", "Nhật ký"], ["settings", "Cấu hình"]];
 const vn = { IN: "Nhập", OUT: "Xuất", DRAFT: "Bản nháp", POSTED: "Đã xác nhận", CANCELLED: "Đã hủy" };
 function clearLiveDialogs(keepSecurity = false) {
   for (const dialog of document.querySelectorAll("dialog")) {
@@ -35,6 +36,7 @@ async function api(action2, body) {
     e.status = r.status;
     throw e;
   }
+  if(j.warnings?.length)notify(j.warnings.join("; "),true);
   if (j.user) globalThis.StorvexIdentity = j;
   if (j.data?.access) globalThis.StorvexIdentity = { ...globalThis.StorvexIdentity, ...j.data.access };
   return j;
@@ -83,7 +85,7 @@ const btn = (t, a, cl = "primary") => `<button type="button" class="${cl}" data-
 const tag = (s) => `<span class="tag ${s === "POSTED" ? "good" : s === "CANCELLED" ? "danger" : "warn"}">${esc(vn[s] || s)}</span>`;
 function base() {
   if (!state.configured) return `<div class="gate"><h1>Storvex chưa cấu hình</h1><p>Kiểm tra biến môi trường trên Vercel.</p>${btn("Thử lại", "retry")}</div>`;
-  return `<div class="gate"><img src="/icon.svg" width="60" alt=""><h1>Storvex V1.6.0</h1><p>Đăng nhập tài khoản kho</p><form id="login"><label>Tài khoản<input name="username" value="admin" autocomplete="username" required></label><label>Mật khẩu<input name="password" type="password" autocomplete="current-password" required></label><label>Mã MFA (nếu đã bật)<input name="code" inputmode="numeric" autocomplete="one-time-code"></label><details><summary>Dùng mã khôi phục</summary><label>Mã khôi phục<input name="recoveryCode" autocomplete="off"></label></details><button class="primary">Đăng nhập</button></form></div>`;
+  return `<div class="gate"><img src="/icon.svg" width="60" alt=""><h1>Storvex V1.7.0</h1><p>Đăng nhập tài khoản kho</p><form id="login"><label>Tài khoản<input name="username" value="admin" autocomplete="username" required></label><label>Mật khẩu<input name="password" type="password" autocomplete="current-password" required></label><label>Mã MFA (nếu đã bật)<input name="code" inputmode="numeric" autocomplete="one-time-code"></label><details><summary>Dùng mã khôi phục</summary><label>Mã khôi phục<input name="recoveryCode" autocomplete="off"></label></details><button class="primary">Đăng nhập</button></form></div>`;
 }
 function selectedWarehouse() {
   return state.data?.warehouses?.find((x) => x.id === state.warehouse)?.id || "";
@@ -109,7 +111,8 @@ function scopedView() {
 function render() {
   if (state.mode === "live" && state.auth && state.data && globalThis.StorvexIdentity?.user) {
     const resource = (p) => p.startsWith("commerce-") ? "commercial" : p === "analytics" ? "reports" : ["dashboard", "stock", "ledger"].includes(p) ? "inventory" : p;
-    const allowed = menu.filter(([p]) => currentCan(resource(p), "read"));
+    const allowed = menu.filter(([p]) => p === "automation" || currentCan(resource(p), "read"));
+    if(state.page.startsWith("automation-"))allowed.push([state.page]);
     if (!allowed.some(([p]) => p === state.page)) state.page = allowed[0]?.[0] || "access-empty";
   }
   if (state.auth && globalThis.StorvexIdentity?.user?.mustChange) {
@@ -124,8 +127,10 @@ function render() {
     $("#app").innerHTML = '<div class="gate">Đang tải dữ liệu…</div>';
     return;
   }
-  $("#app").innerHTML = `<div class="shell"><aside class="sidebar ${state.menu ? "open" : ""}"><div class="brand"><img src="/icon.svg" width="42" alt=""><div><b>STORVEX</b><small>SMART INVENTORY</small></div></div><div class="workspace"><span class="workspace-icon">S</span><div><b>Kho làm việc</b><select id="warehouse-select" aria-label="Kho làm việc"><option value="">Tất cả kho</option>${(state.data.warehouses || []).map((w) => `<option value="${esc(w.id)}" ${selectedWarehouse() === w.id ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select>${selectedWarehouse() ? `<select id="warehouse-location-select" aria-label="Vị trí làm việc"><option value="">Mọi vị trí</option>${state.data.locations.filter((l) => l.warehouseId === selectedWarehouse()).map((l) => `<option value="${esc(l.id)}" ${selectedLocation() === l.id ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select>` : ""}</div></div><span class="nav-label">QUẢN LÝ KHO</span><nav>${menu.map(([p, n]) => `<button class="nav-item ${state.page === p ? "active" : ""}" data-page="${p}">${esc(n)}</button>`).join("")}</nav><div class="sidebar-bottom">Storvex V1.6.0<br><small>© 2026 HuyVo</small></div></aside>${state.menu ? '<button class="overlay" data-act="menu" aria-label="Đóng menu"></button>' : ""}<div class="main"><header class="topbar"><div class="top-left"><button class="icon-btn mobile" data-act="menu" aria-label="Menu">☰</button><b>Storvex / ${menu.find((m) => m[0] === state.page)?.[1]}</b></div><div class="top-right"><button type="button" class="secondary" data-act="account-open">Tài khoản & quyền</button><span class="mode ${state.mode}">${state.mode === "demo" ? "Demo" : "Live"}</span><button class="icon-btn" data-act="search" title="Tìm kiếm" aria-label="Tìm kiếm">⌕</button><button class="icon-btn" data-act="theme" title="Đổi giao diện" aria-label="Đổi giao diện">◐</button><button class="icon-btn" data-act="refresh" title="Làm mới">↻</button>${state.mode === "live" ? '<button class="icon-btn" data-act="logout" title="Đăng xuất">⇥</button>' : ""}</div></header><main class="content">${state.mode === "demo" ? '<div class="notice">Chế độ demo · Dữ liệu chỉ lưu trên trình duyệt này.</div>' : ""}${state.pending ? `<div class="notice pending">Giao dịch chưa rõ trạng thái. ${btn("Thử lại cùng mã", "resume", "secondary")}</div>` : ""}${scopedView()}</main></div></div>`;
-  if ($("#workspace-root")) workspace.mount($("#workspace-root"), state.page);
+  $("#app").innerHTML = `<div class="shell"><aside class="sidebar ${state.menu ? "open" : ""}"><div class="brand"><img src="/icon.svg" width="42" alt=""><div><b>STORVEX</b><small>SMART INVENTORY</small></div></div><div class="workspace"><span class="workspace-icon">S</span><div><b>Kho làm việc</b><select id="warehouse-select" aria-label="Kho làm việc"><option value="">Tất cả kho</option>${(state.data.warehouses || []).map((w) => `<option value="${esc(w.id)}" ${selectedWarehouse() === w.id ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select>${selectedWarehouse() ? `<select id="warehouse-location-select" aria-label="Vị trí làm việc"><option value="">Mọi vị trí</option>${state.data.locations.filter((l) => l.warehouseId === selectedWarehouse()).map((l) => `<option value="${esc(l.id)}" ${selectedLocation() === l.id ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select>` : ""}</div></div><span class="nav-label">QUẢN LÝ KHO</span><nav>${menu.map(([p, n]) => `<button class="nav-item ${state.page === p ? "active" : ""}" data-page="${p}">${esc(n)}</button>`).join("")}</nav><div class="sidebar-bottom">Storvex V1.7.0<br><small>© 2026 HuyVo</small></div></aside>${state.menu ? '<button class="overlay" data-act="menu" aria-label="Đóng menu"></button>' : ""}<div class="main"><header class="topbar"><div class="top-left"><button class="icon-btn mobile" data-act="menu" aria-label="Menu">☰</button><b>Storvex / ${menu.find((m) => m[0] === state.page)?.[1]}</b></div><div class="top-right"><button type="button" class="icon-btn" data-act="automation-open" aria-label="Thông báo">🔔<span data-unread></span></button><button type="button" class="secondary" data-act="account-open">Tài khoản & quyền</button><span class="mode ${state.mode}">${state.mode === "demo" ? "Demo" : "Live"}</span><button class="icon-btn" data-act="search" title="Tìm kiếm" aria-label="Tìm kiếm">⌕</button><button class="icon-btn" data-act="theme" title="Đổi giao diện" aria-label="Đổi giao diện">◐</button><button class="icon-btn" data-act="refresh" title="Làm mới">↻</button>${state.mode === "live" ? '<button class="icon-btn" data-act="logout" title="Đăng xuất">⇥</button>' : ""}</div></header><main class="content">${state.mode === "demo" ? '<div class="notice">Chế độ demo · Dữ liệu chỉ lưu trên trình duyệt này.</div>' : ""}${state.pending ? `<div class="notice pending">Giao dịch chưa rõ trạng thái. ${btn("Thử lại cùng mã", "resume", "secondary")}</div>` : ""}${scopedView()}</main></div></div>`;
+  if ($("#automation-root")) automation.mount($("#automation-root"),state.page.startsWith("automation-")?state.page.slice(11):"inbox");
+  if ($("#workspace-root")) workspace.mount($("#workspace-root"), state.page,state.notificationTarget);
+  state.notificationTarget=null;
 }
 function header(title, subtitle, buttons = "") {
   return `<div class="welcome"><div><span class="eyebrow">STORVEX / INVENTORY</span><h1>${esc(title)}</h1><p>${esc(subtitle)}</p></div><div class="actions">${buttons}</div></div>`;
@@ -227,6 +232,7 @@ function settings() {
   return header("Cấu hình", "Kết nối và sao lưu.") + `<section class="panel pad"><p>Chế độ: <b>${esc(state.mode)}</b> · Revision: ${fmt(state.data.revision)} · Schema: ${fmt(state.data.schema)}</p><p>Google Sheets có giới hạn kích thước mỗi ô; hệ thống từ chối giao dịch vượt dung lượng, không tự cắt dữ liệu. Kho lớn cần chuyển PostgreSQL.</p><div class="actions">${btn("Sao lưu JSON về máy", "json", "secondary")}${state.mode === "live" ? btn("Sao lưu lên Drive", "backup", "secondary") : ""}</div></section>`;
 }
 function view() {
+  if(state.page === "automation" || state.page.startsWith("automation-"))return '<div id="automation-root" aria-live="polite"></div>';
   if (state.page === "access-empty") return '<section class="panel pad"><h2>Chưa được cấp quyền nghiệp vụ</h2><p>Mở Tài khoản & quyền để xem hồ sơ hoặc liên hệ quản trị.</p></section>';
   if (state.page === "analytics" || state.page.startsWith("commerce-")) return '<div id="workspace-root" aria-live="polite"></div>';
   switch (state.page) {
@@ -380,6 +386,7 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 1e3);
 }
 async function action(a) {
+  if(a==="automation-open"){globalThis.StorvexNavigate("automation");return;}
   if (a.startsWith("view-product-")) {
     const p = state.data.products.find((x) => x.id === a.slice(13));
     if (!p) return;
@@ -493,7 +500,7 @@ async function action(a) {
       return;
     }
     if (a === "json") {
-      download(new Blob([JSON.stringify({ version: "1.6.0", exportedAt: (/* @__PURE__ */ new Date()).toISOString(), data: state.data }, null, 2)], { type: "application/json" }), "Storvex-backup.json");
+      download(new Blob([JSON.stringify({ version: "1.7.0", exportedAt: (/* @__PURE__ */ new Date()).toISOString(), data: state.data }, null, 2)], { type: "application/json" }), "Storvex-backup.json");
       return;
     }
     if (a === "backup") {
@@ -754,12 +761,15 @@ const barcodeCenter = createBarcodeCenter({ warehouseScope: () => {
   }
   if (container.children.length > 1) existing.filter((r) => !r.querySelector("[name=productId]").value).forEach((r) => r.remove());
 } });
+const automation=createAutomation({api,inventory:()=>state.data,mode:()=>state.mode,notify});
+setInterval(()=>automation.badge(),30000);
 const workspace = createWorkspace({ api, inventory: () => state.data, mode: () => state.mode, notify, onRefresh: async () => {
   state.data = state.mode === "demo" ? demo() : await liveLoad();
   render();
 } });
 globalThis.StorvexNavigate = (page) => {
   workspace.stop();
+  automation.stop();
   state.page = page;
   state.menu = false;
   state.query = "";
@@ -785,7 +795,15 @@ const securityCenter = createSecurityCenter({ api, inventory: () => state.data |
   render();
 } });
 globalThis.StorvexInventory = () => state.data;
-globalThis.StorvexOpenSecurity = () => securityCenter.open();
+globalThis.StorvexOpenSecurity = (initial) => securityCenter.open(initial);
+globalThis.StorvexOpenNotification=async (page,target)=>{
+ if(state.mode==="live")state.data=await liveLoad();
+ const doc=state.data.documents.find(x=>x.id===target),order=(state.data.commercialOrders||[]).find(x=>x.id===target),product=state.data.products.find(x=>x.id===target);
+ if(doc){globalThis.StorvexNavigate(doc.kind==="IN"?"receipts":"issues");await action("view-"+doc.id);}
+ else if(order){state.notificationTarget=order.id;globalThis.StorvexNavigate(order.kind==="SALE"?"commerce-sale":"commerce-purchase");}
+ else if(product){globalThis.StorvexNavigate("products");await action("view-product-"+product.id);}
+ else globalThis.StorvexNavigate(page);
+};
 attachPermissionHints();
 attachInventoryUX({ api, mode: () => state.mode });
 let preferenceVersion = -1;
@@ -814,3 +832,4 @@ setInterval(() => {
   });
 }, 6e4);
 start();
+navigator.serviceWorker?.addEventListener('message',ev=>{if(ev.data?.type==='storvex-notification'&&state.auth)globalThis.StorvexNavigate('automation');});

@@ -10,5 +10,6 @@
     "dark"
   ],
   "errors": [],
+  "automation": true,
   "scope": "Real Chromium UI with VM Apps Script; not Google Live UAT"
 }

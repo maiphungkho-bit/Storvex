@@ -1,14 +1,26 @@
 {
-  "release": "1.6.0",
+  "release": "1.7.0",
   "date": "2026-12-30",
+  "baselineSHA256": "50cbef1c70ee26902cc4878d78d406be8943fe1424e6d3a9d9fdc16e31bd05b2",
   "node": "22.24.0",
   "build": "PASS",
   "nodeTests": {
-    "tests": 60,
-    "pass": 60,
+    "tests": 84,
+    "pass": 84,
     "fail": 0
   },
   "domSmokeFlows": 5,
   "googleLiveUAT": "NOT_RUN",
-  "productionDeployment": "NOT_PERFORMED"
+  "productionDeployment": "NOT_PERFORMED",
+  "freshArchiveInstall": "PASS",
+  "freshArchiveTests": {
+    "tests": 84,
+    "pass": 84,
+    "fail": 0,
+    "domFlows": 5
+  },
+  "reproducibleGeneratedFiles": [
+    "public/bundle.js",
+    "google-apps-script/Code.gs"
+  ]
 }

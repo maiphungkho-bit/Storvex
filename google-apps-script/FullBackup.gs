@@ -18,10 +18,11 @@ function fullBackup_(ss, d, type, requestId) {
     save("tables", k, extensions[k]);
   });
   Object.keys(SEC_TABLES_).filter(function(k) {
-    return !["sessions", "challenges", "attempts", "requests", "operations", "transports"].includes(k);
+    return !["sessions", "challenges", "attempts", "requests", "operations", "transports", "auJobs", "auNotifications", "auSubscriptions", "auSignals", "auProposals", "auState", "auReports"].includes(k);
   }).forEach(function(k) {
     save("security", k, secRows_(ss, k));
   });
+  if(typeof AUTO_KEYS_!=="undefined"&&PropertiesService.getScriptProperties().getProperty('AUTOMATION_SCHEMA_V17')==='17')save('security','auState',[autoGet_(ss,'auState','settings')]);
   var fileIds = media.filter(function(m) {
     return !m.deleted;
   }).map(function(m) {
@@ -51,7 +52,7 @@ function fullReadBackup_(fileId) {
   if (Object.keys(m.tables).some(function(k) {
     return !allowedTables.includes(k);
   }) || Object.keys(m.security).some(function(k) {
-    return !SEC_TABLES_[k] || ["sessions", "challenges", "attempts", "requests", "operations", "transports"].includes(k);
+    return !SEC_TABLES_[k] || ["sessions", "challenges", "attempts", "requests", "operations", "transports", "auJobs", "auNotifications", "auSubscriptions", "auSignals", "auProposals", "auReports"].includes(k);
   })) throw Error("Bảng trong backup không hợp lệ");
   var out = { manifest: m, data: {}, tables: {}, security: {} };
   ["data", "tables", "security"].forEach(function(section) {
@@ -61,6 +62,7 @@ function fullReadBackup_(fileId) {
       out[section][k] = JSON.parse(raw);
     });
   });
+  if(out.security.auState&&out.security.auState.some(function(x){return !x||x.id!=='settings';}))throw Error('Không được restore runtime automation state');
   StorvexCore.validateState(out.data);
   return out;
 }
@@ -76,6 +78,7 @@ function fullRestore_(ss, d, req) {
   });
   if (req.command === "storage.preview") return { ok: true, revision: d.revision, products: saved.data.products.length, documents: saved.data.documents.length, stock: diff, full: true, files: Object.keys(saved.manifest.binaries).length };
   if (a.confirm !== "RESTORE" || a.revision !== d.revision) throw Error("CONFLICT: Cần xem trước lại trước khi khôi phục");
+  if(typeof autoPauseForRestore_==="function")autoPauseForRestore_(ss);
   var props = PropertiesService.getScriptProperties(), pre = fullBackup_(ss, d, "Pre-Restore", "pre-" + req.requestId), folder = storagePath_("Media/Restored-v160").createFolder(req.requestId), mapped = {};
   Object.keys(saved.manifest.binaries).forEach(function(oldId) {
     var ref = saved.manifest.binaries[oldId], file = DriveApp.getFileById(ref.fileId);
@@ -114,6 +117,8 @@ function fullRestore_(ss, d, req) {
       return !["audit", "users"].includes(k);
     }).forEach(function(k) {
       var desired = saved.security[k];
+      if(k==='auState'){desired=desired.map(function(x){return Object.assign({},x,{paused:true,version:(x.version||0)+1});});desired.forEach(function(x){secWrite_(ss,k,x);});return;}
+      if(k==="auRules")desired=desired.map(function(x){return Object.assign({},x,{active:false,version:x.version+1});});
       secRows_(ss, k).filter(function(old) {
         return !desired.some(function(row) {
           return row.id === old.id;

@@ -1,3 +1,15 @@
+# Storvex V1.7.0 — Automation & Notifications
+
+- Thêm module Automation Core/GAS/UI và Node dispatcher, notification center, rules/schedules, cảnh báo tồn/lô/chậm luân chuyển/công nợ/phê duyệt, đề xuất nhập, kênh Email/Push, báo cáo tự động và job history.
+- Thêm migration backup-first V17 và các bảng rule/template/prefs/job/notification/subscription/signal/proposal/state/report; giữ schema/ledger nền.
+- Thêm policy/revision guard cho báo cáo, FEFO cảnh báo/chặn, quyền recipient hiện tại và safety UNKNOWN khi mất xác nhận gửi.
+- Backup config V17, không restore queue/session/subscription để phát lại; pause trước restore và tắt rule khôi phục.
+- Thêm dependency web-push 3.6.7 khóa lockfile; giữ Node22, thêm font vào Vercel function. Không đổi thư viện cũ ngoài lockfile resolve tương thích.
+- UI PC/mobile sáng/tối, Lưu phải/Hủy trái, loading/error/empty, polling không đóng form.
+- Chưa push/deploy/cài trigger hoặc UAT Google/thiết bị thật. Xem TEST-REPORT-V1.7.0.md và LIVE-UAT.md.
+
+---
+
 # Changelog
 
 ## V1.6.0 — User & Permission Management
